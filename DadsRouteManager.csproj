@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <Version>0.2.0</Version>
+    <LangVersion>latest</LangVersion>
+    <GamePath Condition="'$(GamePath)' == ''">B:\SteamLibrary\steamapps\common\Derail Valley</GamePath>
+    <Managed>$(GamePath)\DerailValley_Data\Managed</Managed>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\*.cs"/>
+    <Reference Include="CommsRadioAPI">
+      <HintPath>$(GamePath)\Mods\CommsRadioAPI\CommsRadioAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <GameReference Include="Assembly-CSharp;DV.Common;DV.PointSet;DV.RailTrack;DV.Simulation;DV.ThingTypes;DV.Utils;UnityEngine;UnityEngine.CoreModule;UnityEngine.IMGUIModule;WorldStreamer;net.smkd.vector3d"/>
+    <Reference Include="@(GameReference)">
+      <HintPath>$(Managed)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityModManager">
+      <HintPath>$(Managed)\UnityModManager\UnityModManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <None Update="Info.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

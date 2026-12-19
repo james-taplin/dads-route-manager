@@ -1,0 +1,31 @@
+# Dad's Route Manager 0.2.0 — radio and jobs checkpoint
+
+## Radio and jobs
+
+CommsRadioAPI 1.0.3 is required. Dad's Route HUD, Passenger Jobs and Circle Hauls remain optional. Select Dad's Route Manager on the radio and activate Open. Use the mode buttons to cycle menu choices and activate to confirm. Select Route from job, or Route to track for a station and track. Preview forward or rearward, then select Controls and Enable switching. Controls also offers pause, clear and exit. Switching stays armed when leaving the radio. Last status shows the previous result. The API provides no individual mode removal call, so disabling the mod leaves its existing mode inert until controller destruction.
+
+Use JobsManager.currentJobs and native task destinations. All new tasks can already be InProgress. Only visit the first unfinished child of each Sequential task. Present parallel destinations separately, grouping duplicate tracks. Use exact native track references for jobs, including generic Passenger Jobs tracks. A selected task stays active until DV updates it. Arrival on the track alone cannot complete boarding, unloading or a warehouse action. A single next destination replans with the same locomotive, starting end and switching setting. Multiple new choices require selection again. If the next stage needs the other starting end, reopen Route from job and preview the other direction. Job completion, abandonment, locomotive change and invalid selections clear the route.
+
+Verified against installed game types and CommsRadioAPI 1.0.3. Inspected Passenger Jobs 5.3.1 city and rural tasks and Circle Hauls 1.05.00 sequential haul and parallel warehouse tasks. Release build clean. 46 offline checks passed using simulated game, radio, jobs and traffic contracts. James's DV checks are pending. Check radio visibility after a save reload, preview and pause, a branching shunt, boarding and unloading at one passenger platform, and a Circle Haul return leg. Recheck the traffic holds below. Package only the manager DLL and Info.json.
+
+## Routing foundation from 0.1.0
+
+James wants standalone, driver-operated route setting and guidance. No train management or autopilot. Original net48 UMM project. The canonical HUD is dads-route-hud-public 0.6.0. Its selected-branch walker is useful for observations. Planning needs all legal exits and a separate state for each arrival direction. RouteSetter 1.0 uses a first-occurrence branch lookup which cannot distinguish both visits to a junction. Use the native track graph and exact branch selection here.
+
+## First use and scope
+
+In UMM, enter an exact logical track ID, choose the starting end of the last locomotive, then preview. Enable progressive switching explicitly. Pause stops further writes. Clear discards the plan. Already changed points keep their current alignment. A through journey ends on entering the destination track. Use a locomotive leading the train. Pushing can result in own vehicles holding the route.
+
+The engine searches by distance on the loaded graph, including DoubleTrack branches. It skips turntables and named Abandoned and Derail- sections. It supports a reverse starting direction and loops, with no mid-route reversal planning, directional lane policy or train-clearance solver yet. The search runs synchronously once on request. Every half second it examines up to 800 m, with at most one regular switch change and a 35 m minimum margin. These are provisional engineering values. No signal or block ownership is requested or cancelled.
+
+Reservations cause a hold, preserving the original plan. All adjacent branches are checked conservatively. Bogie tracks are an occupancy sample, not continuous train envelopes. DV Signals main heads facing the route with a stop or missing aspect hold switching. A stop that requires a point change to clear can require manual operation. All DV Signals reservations hold, including player reservations. Active integration failures cancel control. Unknown private reservations are invisible unless shared through a supported system. Future plugins can subscribe to Main.TrackRestriction and return null or a hold reason.
+
+Read-only Main.RemainingRoute, Destination, Status and IsArmed are available for optional HUD consumption on the game thread. HUD display changes and guidance overlays are pending.
+
+## Build and 0.1.0 verification history
+
+Build with the x64 .NET SDK using dotnet build DadsRouteManager.csproj -c Release. Override GamePath as needed. Run dotnet run --project tests/Checks.csproj -c Release. Package only Info.json and DadsRouteManager.dll inside DadsRouteManager/.
+
+Release compiled against installed DV and UMM with zero warnings or errors. 23 checks passed using production source and in-memory fixtures. Read metadata in DV Signals 1.1.3, DVDispatchATC 0.5.3 and the AI Traffic 0.3.0 download. AI Traffic uses SwitchController.IsSwitchLockedByAI and RailGraph.IsTrackReserved. The standalone AI Traffic folder was absent. Installed DoubleTrack 2.1.1 inspected. No installed mod files changed.
+
+Awaiting James's gameplay testing. Verify preview leaves points alone, a conflicting NPC holds points until release, a red signal holds switching, a trailing junction aligns correctly, and pause/clear stop updates. Verify actual controller availability and latency on each layout. Game operation and traffic interoperability remain unverified.

@@ -1,0 +1,169 @@
+using System;
+using System.Linq;
+using CommsRadioAPI;
+using DV;
+using UnityEngine;
+using UnityModManagerNet;
+
+namespace DadsRouteManager
+{
+    internal sealed class Radio : AStateBehaviour
+    {
+        private const string Title = "Dad's Route Manager";
+        private static CommsRadioMode mode;
+        private static UnityModManager.ModEntry mod;
+        private static float retryAfter;
+        private static string registrationError;
+
+        private readonly Func<Radio> activate;
+        private readonly Func<int, Radio> scroll;
+        private readonly bool live;
+
+        internal static void SetEnabled(bool enabled, UnityModManager.ModEntry entry)
+        {
+            ControllerAPI.Ready -= Register;
+            mod = enabled ? entry : null;
+            retryAfter = 0;
+            if (enabled) ControllerAPI.Ready += Register;
+        }
+
+        internal static void EnsureRegistered()
+        {
+            if (mode == null && mod != null && Time.unscaledTime >= retryAfter) Register();
+        }
+
+        private static void Register()
+        {
+            if (mode != null || mod == null) return;
+            try
+            {
+                mode = CommsRadioMode.Create(Home());
+                registrationError = null;
+            }
+            catch (Exception ex)
+            {
+                retryAfter = Time.unscaledTime + 2;
+                if (registrationError != ex.Message) mod.Logger.Warning(ex.Message);
+                registrationError = ex.Message;
+            }
+        }
+
+        private Radio(string title, string body, string action, Func<Radio> activate,
+            Func<int, Radio> scroll = null, bool live = false)
+            : base(new CommsRadioState(title, body, action, buttonBehaviour:
+                scroll == null ? ButtonBehaviourType.Regular : ButtonBehaviourType.Override))
+        {
+            this.activate = activate;
+            this.scroll = scroll;
+            this.live = live;
+        }
+
+        private static Radio Home() => new Radio(Title, "Routes and jobs", "Open", Menu);
+
+        private static Radio Menu()
+        {
+            if (Main.Pending || Main.Destination != null) return Monitor();
+            var choices = new (string label, Func<Radio> open)[]
+            {
+                ("Route from job", Jobs),
+                ("Route to track", Stations),
+                ("Last status", () => Message(Main.Status))
+            };
+            return Select(Title, choices, choice => choice.label, choice => choice.open(), Home);
+        }
+
+        private static Radio Message(string message) => new Radio(Title, message, "Back", Menu);
+
+        private static Radio Select<T>(string title, T[] items, Func<T, string> label,
+            Func<T, Radio> choose, Func<Radio> back, int index = 0)
+        {
+            bool atBack = index == items.Length;
+            string body = atBack ? "Back" : label(items[index]);
+            string action = atBack ? "Return" : $"Select {index + 1}/{items.Length}";
+            return new Radio(title, body, action, () => atBack ? back() : choose(items[index]),
+                delta => Select(title, items, label, choose, back,
+                    (index + delta + items.Length + 1) % (items.Length + 1)));
+        }
+
+        private static Radio Jobs()
+        {
+            var legs = JobLeg.Choices().OrderBy(x => x.Job.ID).ThenBy(x => x.Id).ToArray();
+            if (legs.Length == 0) return Message("No active job tracks");
+            return Select("Select job", legs, leg => leg.Job.ID + "\n" + leg.Id,
+                leg => Heading(leg.Id, leg, Jobs), Menu);
+        }
+
+        private static Radio Stations()
+        {
+            var yards = RailTrackRegistryBase.RailTracks.Where(t => t != null)
+                .Select(t => t.LogicTrack()?.ID)
+                .Where(id => id != null && !id.IsGeneric() && !string.IsNullOrWhiteSpace(id.yardId))
+                .GroupBy(id => id.yardId).OrderBy(group => group.Key).ToArray();
+            if (yards.Length == 0) return Message("No station tracks");
+            return Select("Select station", yards, yard => yard.Key, yard =>
+                Select("Track at " + yard.Key, yard.Select(id => id.FullID).Distinct().OrderBy(id => id).ToArray(),
+                    id => id, id => Heading(id, null, Stations), Stations), Menu);
+        }
+
+        private static Radio Heading(string id, JobLeg leg, Func<Radio> back)
+        {
+            return Select(id, new[] { false, true }, rear => rear ? "Preview rearward" : "Preview forward",
+                rear =>
+                {
+                    if (Main.Pending || Main.CurrentRoute != null) return Monitor();
+                    Main.Preview(id, rear, leg);
+                    return Monitor();
+                }, back);
+        }
+
+        private static string Summary() => Main.Pending ? "Planning" :
+            (Main.IsArmed ? "Active" : "Preview") + " " + Main.Destination + "\n" + Main.Status;
+
+        private static Radio Monitor() => new Radio(Main.JobId ?? Title, Summary(), "Controls", Controls, live: true);
+
+        private static Radio Controls()
+        {
+            if (Main.Pending) return Monitor();
+            if (Main.Destination == null) return Message(Main.Status);
+            var selected = Main.CurrentRoute;
+            bool wasArmed = Main.IsArmed;
+            var actions = new (string label, Func<Radio> run)[]
+            {
+                (wasArmed ? "Pause switching" : "Enable switching", () =>
+                {
+                    if (wasArmed == Main.IsArmed) Main.ToggleSwitching();
+                    return Monitor();
+                }),
+                ("Clear route", () => { Main.Clear("Route cleared"); return Home(); }),
+                ("Exit radio menu", Home)
+            };
+            return Select(Main.Destination, actions, choice => choice.label,
+                choice => selected == Main.CurrentRoute ? choice.run() : Menu(), Monitor);
+        }
+
+        public override AStateBehaviour OnAction(CommsRadioUtility utility, InputAction action)
+        {
+            if (mod == null || !mod.Active || !Main.WorldReady) return Home();
+            try
+            {
+                if (action == InputAction.Activate) return activate();
+                return scroll == null ? this : scroll(action == InputAction.Up ? 1 : -1);
+            }
+            catch (Exception ex)
+            {
+                mod.Logger.Warning(ex.GetBaseException().Message);
+                return Message("Selection unavailable");
+            }
+        }
+
+        public override AStateBehaviour OnUpdate(CommsRadioUtility utility)
+        {
+            if (mod == null || !mod.Active || !Main.WorldReady)
+                return state.behaviour == ButtonBehaviourType.Regular ? this : Home();
+            if (!live) return this;
+            if (!Main.Pending && Main.Destination == null) return Message(Main.Status);
+            if (state.lcdContent != Summary() || state.lcdTitle != (Main.JobId ?? Title)) return Monitor();
+            return this;
+        }
+    }
+}

@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DV;
+using DV.Logic.Job;
+using UnityEngine;
+using UnityModManagerNet;
+
+namespace DadsRouteManager
+{
+    public static class Main
+    {
+        private static string target = "";
+        private static string status = "Enter a full destination track ID.";
+        private static bool reverse;
+        private static bool pending;
+        private static bool armed;
+        private static float nextUpdate;
+        private static Route route;
+        private static Protection protection;
+        private static JobLeg leg;
+        private static TrainCar jobLoco;
+        internal static string JobId => leg?.Job.ID;
+        internal static bool Pending => pending;
+        internal static Route CurrentRoute => route;
+        internal static bool WorldReady => WorldStreamingInit.IsLoaded && AStartGameData.carsAndJobsLoadingFinished;
+        public static string Destination => route?.Destination;
+        public static string Status => status;
+        public static bool IsArmed => armed;
+        public static IEnumerable<(RailTrack track, bool forward)> RemainingRoute =>
+            route?.Remaining ?? Enumerable.Empty<(RailTrack, bool)>();
+
+        // An optional traffic mod can veto a change without taking ownership of the points.
+        public static event Func<RailTrack, string> TrackRestriction;
+
+        internal static string ExternalHold(RailTrack track)
+        {
+            var checks = TrackRestriction;
+            if (checks == null) return null;
+            foreach (Func<RailTrack, string> check in checks.GetInvocationList())
+            {
+                string reason = check(track);
+                if (reason != null) return reason;
+            }
+            return null;
+        }
+
+        public static bool Load(UnityModManager.ModEntry entry)
+        {
+            entry.OnToggle = (_, enabled) =>
+            {
+                Clear("Ready");
+                Radio.SetEnabled(enabled, entry);
+                return true;
+            };
+            entry.OnGUI = Draw;
+            entry.OnUpdate = Update;
+            return true;
+        }
+
+        internal static void Preview(string id, bool rear, JobLeg selected = null)
+        {
+            Clear("Planning");
+            target = id;
+            reverse = rear;
+            leg = selected;
+            if (leg != null) jobLoco = PlayerManager.LastLoco;
+            pending = true;
+        }
+
+        internal static void ToggleSwitching()
+        {
+            if (route != null) armed = !armed;
+        }
+
+        internal static void Clear(string message)
+        {
+            leg = null;
+            jobLoco = null;
+            route = null;
+            protection = null;
+            pending = armed = false;
+            status = message;
+        }
+
+        private static void Draw(UnityModManager.ModEntry entry)
+        {
+            GUILayout.Label("Destination track ID (e.g. GF-D-5-I)");
+            if (pending) GUILayout.Label("Planning " + target);
+            else if (route == null)
+            {
+                target = GUILayout.TextField(target, 64);
+                reverse = GUILayout.Toggle(reverse, "Start towards the rear of the locomotive");
+                if (GUILayout.Button("Preview route")) Preview(target.Trim(), reverse);
+            }
+            else
+            {
+                GUILayout.Label(route.Destination + "  •  " + route.Count + " track sections");
+                if (leg != null) GUILayout.Label(leg.Job.ID);
+                if (GUILayout.Button(armed ? "Pause switching" : "Enable progressive switching")) ToggleSwitching();
+                if (GUILayout.Button("Clear route")) Clear("Route cleared");
+            }
+            GUILayout.Label(status);
+        }
+
+        private static void Update(UnityModManager.ModEntry entry, float delta)
+        {
+            if (!entry.Active) return;
+            if (WorldReady) Radio.EnsureRegistered();
+            if (!pending && route == null) return;
+            if (!WorldReady)
+            {
+                Clear("World unavailable");
+                return;
+            }
+            if (!pending && Time.unscaledTime < nextUpdate) return;
+            nextUpdate = Time.unscaledTime + 0.5f;
+            try
+            {
+                if (leg != null)
+                {
+                    if (jobLoco == null || jobLoco != PlayerManager.LastLoco || jobLoco.derailed)
+                        throw new InvalidOperationException("Job locomotive changed");
+                    var next = leg.Resolve(pending);
+                    if (next != leg)
+                    {
+                        leg = next;
+                        target = leg.Id;
+                        pending = true;
+                    }
+                }
+                if (pending)
+                {
+                    pending = false;
+                    route = new Route(target, reverse, leg?.Track);
+                }
+                if (leg != null && route.Arrived)
+                {
+                    status = "Waiting for job task";
+                    return;
+                }
+                if (protection == null || !protection.IsCurrent()) protection = new Protection();
+                status = route.Tick(protection, armed && Time.timeScale > 0);
+                if (route.Arrived && leg == null) Clear(status);
+            }
+            catch (Exception ex)
+            {
+                string message = ex.GetBaseException().Message;
+                entry.Logger.Warning("Route stopped. " + message);
+                Clear(message);
+            }
+        }
+    }
+
+    internal sealed class Route
+    {
+        private const double Horizon = 800;
+        private const double Margin = 35;
+        private readonly TrainCar loco;
+        private readonly bool reverse;
+        private readonly List<Step<RailTrack>> steps;
+        private readonly HashSet<RailTrack> occupied = new HashSet<RailTrack>();
+        private readonly HashSet<RailTrack> area = new HashSet<RailTrack>();
+        private readonly HashSet<Junction> inspected = new HashSet<Junction>();
+        private int cursor;
+        internal string Destination { get; }
+        internal int Count => steps.Count;
+        internal bool Arrived => cursor == steps.Count - 1;
+        internal IEnumerable<(RailTrack, bool)> Remaining => steps.Skip(cursor).Select(s => (s.Track, s.Forward));
+
+        internal Route(string target, bool reverse, Track jobTrack = null)
+        {
+            if (target.Length == 0) throw new InvalidOperationException("Enter a track ID");
+            loco = PlayerManager.LastLoco;
+            this.reverse = reverse;
+            var start = Position(out _);
+            var matches = RailTrackRegistryBase.RailTracks.Where(t => t != null && (jobTrack != null
+                ? ReferenceEquals(t.LogicTrack(), jobTrack)
+                : string.Equals(t.LogicTrack()?.ID?.FullID, target, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+            if (matches.Length != 1) throw new InvalidOperationException("A unique destination track is required");
+            Destination = target;
+            steps = Planner.Find(start, matches[0], Exits, Length)
+                ?? throw new InvalidOperationException("No through route in this direction");
+        }
+
+        private Step<RailTrack> Position(out double span)
+        {
+            if (loco == null || loco != PlayerManager.LastLoco || loco.derailed || loco.trainset == null)
+                throw new InvalidOperationException("Select a locomotive on the rails");
+            var bogie = reverse ? loco.RearBogie : loco.FrontBogie;
+            if (bogie == null || bogie.track == null || bogie.traveller == null || bogie.TrackDirectionSign == 0)
+                throw new InvalidOperationException("Locomotive position unavailable");
+            span = bogie.traveller.Span;
+            bool forward = (bogie.TrackDirectionSign > 0) != reverse;
+            foreach (var other in loco.Bogies)
+            {
+                if (other?.track != bogie.track || other.traveller == null) continue;
+                span = forward ? Math.Max(span, other.traveller.Span) : Math.Min(span, other.traveller.Span);
+            }
+            if (!(span >= 0 && span <= Length(bogie.track))) throw new InvalidOperationException("Invalid track position");
+            return new Step<RailTrack>(bogie.track, forward);
+        }
+
+        private static double Length(RailTrack track) => track.GetKinkedPointSet().span;
+
+        private static IEnumerable<Step<RailTrack>> Exits(Step<RailTrack> step)
+        {
+            var track = step.Track;
+            if (step.Forward ? !track.outIsConnected : !track.inIsConnected) yield break;
+            var branches = step.Forward ? track.GetAllOutBranches() : track.GetAllInBranches();
+            if (branches == null) yield break;
+            foreach (var branch in branches)
+            {
+                if (branch?.track == null || branch.track.GetComponent<TurntableRailTrack>() != null) continue;
+                string name = branch.track.name;
+                if (name.IndexOf("Abandoned", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Derail-", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                yield return new Step<RailTrack>(branch.track, branch.first);
+            }
+        }
+
+        private static byte RequiredBranch(Junction junction, Step<RailTrack> from, Step<RailTrack> to)
+        {
+            var arrival = new Junction.Branch(from.Track, !from.Forward);
+            var departure = new Junction.Branch(to.Track, to.Forward);
+            var diverging = junction.HasInBranch(arrival) ? departure : arrival;
+            int index = junction.outBranches.FindIndex(branch => branch != null && branch.EqualsFields(diverging));
+            if (index < 0 || index > byte.MaxValue) throw new InvalidOperationException("Branch unavailable");
+            return (byte)index;
+        }
+
+        private void SampleCars(Step<RailTrack> current, double span)
+        {
+            occupied.Clear();
+            foreach (var car in CarSpawner.Instance.AllCars)
+            {
+                if (car == null || car.Bogies == null) continue;
+                foreach (var bogie in car.Bogies)
+                {
+                    if (bogie == null || bogie.track == null) continue;
+                    // Only exempt our own wheels behind the reference point on the approach.
+                    if (car.trainset == loco.trainset && bogie.track == current.Track && bogie.traveller != null &&
+                        (current.Forward ? bogie.traveller.Span <= span : bogie.traveller.Span >= span)) continue;
+                    occupied.Add(bogie.track);
+                }
+            }
+        }
+
+        internal string Tick(Protection protection, bool write)
+        {
+            var current = Position(out double span);
+            while (cursor < steps.Count && !steps[cursor].Equals(current)) cursor++;
+            if (cursor == steps.Count) throw new InvalidOperationException("Off route. Preview again");
+            if (cursor == steps.Count - 1) return "Destination track reached";
+            if ((reverse ? -1 : 1) * loco.GetForwardSpeed() < -0.2f) return "Holding — moving away from route";
+            SampleCars(current, span);
+            double distance = 0;
+            area.Clear();
+            inspected.Clear();
+            for (int i = cursor; i < steps.Count - 1 && distance <= Horizon; i++)
+            {
+                var step = steps[i];
+                var next = steps[i + 1];
+                double length = Length(step.Track);
+                double origin = i == cursor ? span : step.Forward ? 0 : length;
+                string stop = protection.CheckSignal(step, origin);
+                if (stop != null) return stop;
+                distance += step.Forward ? length - origin : origin;
+                area.Add(step.Track);
+                if (distance > Horizon) break;
+                if (!Exits(step).Contains(next)) throw new InvalidOperationException("Track layout changed");
+                area.Add(next.Track);
+                var junction = step.Forward ? step.Track.outJunction : step.Track.inJunction;
+                if (junction == null) continue;
+                if (!inspected.Add(junction)) return "Waiting for first traversal of repeated junction";
+                byte branch = RequiredBranch(junction, step, next);
+                area.Add(junction.inBranch.track);
+                foreach (var other in junction.outBranches) area.Add(other.track);
+                string reason = protection.CheckArea(junction, area, occupied);
+                if (reason != null) return $"Holding at {distance:F0} m — {reason}";
+                if (junction.selectedBranch == branch)
+                {
+                    area.Clear();
+                    continue;
+                }
+                if (distance < Margin) return "Holding — too close to change points";
+                if (!write) return $"Points need alignment at {distance:F0} m";
+                junction.Switch(Junction.SwitchMode.REGULAR, branch);
+                return junction.selectedBranch == branch ? $"Aligned points at {distance:F0} m" : "Switch declined";
+            }
+            string hold = protection.CheckArea(null, area, occupied);
+            return hold ?? $"Monitoring towards {Destination} — section {cursor + 1}/{Count}";
+        }
+    }
+}

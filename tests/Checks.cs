@@ -1,0 +1,131 @@
+using System;
+using System.Linq;
+using AITraffic.Navigation;
+using DadsRouteManager;
+using Signals.Game;
+using Signals.Game.Railway;
+using UnityModManagerNet;
+
+internal static partial class Checks
+{
+    private static int passed;
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new Exception(name);
+        Console.WriteLine("PASS " + name);
+        passed++;
+    }
+
+    public static void Main()
+    {
+        var approach = new RailTrack { name = "A" };
+        var shortWay = new RailTrack { name = "B" };
+        var longWay = new RailTrack { name = "C", span = 350 };
+        var goal = new RailTrack { name = "D" };
+        var rails = new[] { approach, shortWay, longWay, goal };
+        RailTrackRegistryBase.RailTracks = rails;
+        var points = new Junction { inBranch = new Junction.Branch(approach, false) };
+        approach.outJunction = points;
+        points.outBranches.Add(new Junction.Branch(longWay, true));
+        points.outBranches.Add(new Junction.Branch(shortWay, true));
+        approach.output = points.outBranches;
+        shortWay.inJunction = longWay.inJunction = points;
+        shortWay.input.Add(points.inBranch);
+        longWay.input.Add(points.inBranch);
+        shortWay.output.Add(new Junction.Branch(goal, true));
+        longWay.output.Add(new Junction.Branch(goal, true));
+        var loco = new TrainCar();
+        var bogie = loco.Bogies[0];
+        bogie.track = approach;
+        DV.PlayerManager.LastLoco = loco;
+        CarSpawner.Instance.AllCars.Add(loco);
+        var head = new Head { Track = approach };
+        Singleton._instance.AllControllers.Add(head);
+        foreach (string id in new[] { "AITraffic", "DVDispatchATC", "DVSignals" })
+            UnityModManager.modEntries.Add(new UnityModManager.ModEntry { Id = id });
+        var safety = new Protection();
+        loco.Bogies = new[] { new Bogie { track = shortWay }, bogie };
+        Check(new Route("D", false).Remaining.First().Item1 == approach, "front bogie across boundary");
+        Check(new Route("A", true).Remaining.First().Item1 == shortWay, "rear bogie across boundary");
+        loco.Bogies = new[] { bogie };
+        var route = new Route("D", false);
+        Check(route.Remaining.ElementAt(1).Item1 == shortWay, "lower distance beats first branch");
+        shortWay.name = "Abandoned-0";
+        Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "DoubleTrack exclusion");
+        shortWay.name = "B";
+        Check(route.Tick(safety, false).Contains("alignment") && points.writes == 0, "preview only");
+        void Hold(string expected)
+        {
+            string result = route.Tick(safety, true);
+            Check(result.Contains(expected) && points.writes == 0, expected);
+        }
+        RailGraph.s_instance.reserved = shortWay;
+        Hold("AI Traffic reservation");
+        RailGraph.s_instance.reserved = null;
+        SwitchController._instance.locked = true;
+        Hold("AI Traffic switch lock");
+        SwitchController._instance.locked = false;
+        var ctc = DVDispatchATC.Main._runner;
+        ctc.reservation = 2;
+        Hold("CTC reservation");
+        ctc.reservation = -1;
+        ctc.locked = true;
+        Hold("CTC junction");
+        ctc.locked = false;
+        ctc.occupied = true;
+        Hold("CTC traffic");
+        ctc.occupied = false;
+        TrackReserver.reserved = longWay;
+        Hold("DV Signals reservation");
+        TrackReserver.reserved = null;
+        head.DisallowPassing = true;
+        Hold("DV Signals stop");
+        head.DisallowPassing = false;
+        JunctionSwitcherManager.Instance.allowed = false;
+        Hold("Switching restricted");
+        JunctionSwitcherManager.Instance.allowed = true;
+        bogie.Span = 85;
+        Hold("too close");
+        bogie.Span = 0;
+        var npc = new TrainCar();
+        npc.Bogies[0].track = longWay;
+        CarSpawner.Instance.AllCars.Add(npc);
+        Hold("Occupied track");
+        CarSpawner.Instance.AllCars.Remove(npc);
+        Func<RailTrack, string> veto = track => track == shortWay ? "Third party" : null;
+        DadsRouteManager.Main.TrackRestriction += veto;
+        Hold("Third party");
+        DadsRouteManager.Main.TrackRestriction -= veto;
+        route.Tick(safety, true);
+        Check(points.writes == 1 && points.selectedBranch == 1, "release and align");
+        route.Tick(safety, true);
+        Check(points.writes == 1, "no redundant writes");
+        points.selectedBranch = 0;
+        bogie.track = shortWay;
+        bogie.Span = 95;
+        new Route("A", true).Tick(safety, true);
+        Check(points.selectedBranch == 1, "trailing approach");
+        // Travel around a balloon loop, re-entering the same points from the opposite leg.
+        shortWay.output.Clear();
+        shortWay.output.Add(new Junction.Branch(longWay, false));
+        longWay.output.Clear();
+        approach.input.Add(new Junction.Branch(goal, true));
+        bogie.track = approach;
+        bogie.Span = 0;
+        var loop = new Route("D", false);
+        Check(loop.Count == 5 && loop.Tick(safety, true).Contains("first traversal") &&
+            points.selectedBranch == 1, "repeated junction preserves nearer alignment");
+        bogie.track = longWay;
+        bogie.Span = 200;
+        bogie.TrackDirectionSign = -1;
+        loop.Tick(safety, true);
+        Check(points.selectedBranch == 0, "second traversal uses its own branch");
+        RailGraph.s_instance = null;
+        try { safety.IsCurrent(); throw new Exception("Missing graph accepted"); }
+        catch (InvalidOperationException) { Check(true, "missing active provider stops control"); }
+        UnityModManager.modEntries.Clear();
+        Check(new Protection().IsCurrent(), "standalone mode");
+        RadioChecks();
+        Console.WriteLine(passed + " passed");
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "Id": "DadsRouteManager",
+  "DisplayName": "Dad's Route Manager",
+  "Author": "James",
+  "Version": "0.2.0",
+  "Requirements": ["CommsRadioAPI-1.0.3"],
+  "AssemblyName": "DadsRouteManager.dll",
+  "EntryMethod": "DadsRouteManager.Main.Load",
+  "ManagerVersion": "0.32.4.0",
+  "LoadAfter": ["DoubleTrack", "DVSignals", "AITraffic", "DVDispatchATC"]
+}
