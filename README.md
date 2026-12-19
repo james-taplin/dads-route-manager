@@ -1,0 +1,27 @@
+# Dad's Route Manager
+
+A Comms Radio route planner for manually driven trains in Derail Valley. Select a job or destination track, preview the route and enable progressive switching. You drive the train and observe signals.
+
+## Development build 0.2.0
+
+Requires Unity Mod Manager and CommsRadioAPI 1.0.3. Dad's Route HUD is optional. Gameplay validation is pending. The offline fixtures exercise simulated jobs, track connections, signals and traffic reservations.
+
+1. Select **Dad's Route Manager** on the radio and open the menu.
+2. Choose **Route from job** or **Route to track**. Use the mode buttons to scroll and the trigger to select.
+3. Choose a forward or rearward preview from the last locomotive.
+4. Open **Controls** and select **Enable switching**. Use **Pause switching** or **Clear route** to stop automatic point changes. Leaving the radio menu keeps switching active.
+
+Jobs follow current task destinations, including Passenger Jobs and Circle Hauls. Choose between parallel shunting destinations. When the next leg needs a different starting direction, select the job again and preview from the other end.
+
+The planner checks physical occupancy and reads optional DV Signals, AI Traffic and DV Live CTC reservations. A planned path does not grant movement authority. The initial implementation assumes a leading locomotive, skips turntables and requires manual handling of reversals.
+
+## Building
+
+With an x64 .NET SDK and .NET Framework 4.8 targeting support, run these commands from the checkout. Supply your game directory with the radio API installed.
+
+```powershell
+dotnet build DadsRouteManager.csproj -c Release '-p:GamePath=B:\SteamLibrary\steamapps\common\Derail Valley'
+dotnet run --project tests/Checks.csproj -c Release
+```
+
+The mod folder is named `DadsRouteManager` and contains `Info.json` and `DadsRouteManager.dll` from `bin/Release/net48`. Game and third-party binaries are excluded from this repository.
