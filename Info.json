@@ -2,7 +2,7 @@
   "Id": "DadsRouteManager",
   "DisplayName": "Dad's Route Manager",
   "Author": "James",
-  "Version": "0.3.0",
+  "Version": "0.4.0",
   "Requirements": ["CommsRadioAPI-1.0.3"],
   "AssemblyName": "DadsRouteManager.dll",
   "EntryMethod": "DadsRouteManager.Main.Load",

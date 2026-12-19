@@ -56,6 +56,9 @@ internal static partial class Checks
         Press();
         Tick();
         Check(Manager.Destination == "B-1" && !Manager.IsArmed, "station to manual preview");
+        Check(Manager.GetHudText(loco).Contains("Preview  ·  B-1") &&
+            Manager.GetHudText(loco).Contains("100 m to track"), "HUD preview and distance");
+        Check(Manager.GetHudText(new TrainCar()) == "", "unrelated locomotive hides guidance");
         Press();
         Press();
         Check(Manager.IsArmed, "radio arm");
@@ -70,11 +73,18 @@ internal static partial class Checks
         Press(InputAction.Up);
         Press(InputAction.Up);
         Press();
+        Check(!WorldMapGuide.Enabled && Manager.IsArmed, "hide map independently");
+        Press();
+        Press(InputAction.Up);
+        Press(InputAction.Up);
+        Press(InputAction.Up);
+        Press();
         Check(RailGuide.Enabled && Manager.IsArmed, "radio line toggle preserves switching");
         Press();
         Press(InputAction.Up);
         Press();
         Check(Manager.Destination == null, "radio clear");
+        Check(Manager.GetHudText(loco) == "", "HUD clears with route");
 
         Task Leg(Track track, TaskType type = TaskType.Transport) => new Task { type = type, destinationTrack = track };
         Task Group(TaskType type, params Task[] children) => new Task { type = type, nestedTasks = children.ToList() };
@@ -96,6 +106,7 @@ internal static partial class Checks
         board.state = TaskState.Done;
         Tick();
         Check(Manager.Destination == "B-1" && Manager.IsArmed, "advance to rural stop");
+        Check(Manager.GetHudText(loco).Contains("P-1  ·  B-1"), "HUD follows passenger job");
         loco.Bogies[0].track = b;
         Tick();
         Tick();

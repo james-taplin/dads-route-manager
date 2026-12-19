@@ -29,6 +29,13 @@ namespace DadsRouteManager
         public static bool IsArmed => armed;
         public static double? RemainingMetres => route?.MetresToEntry;
         public static double? NextJunctionMetres => route?.NextPoints;
+        public static string GetHudText(TrainCar car)
+        {
+            if (route == null || !route.IsFor(car)) return "";
+            string job = JobId == null ? "" : JobId + "  ·  ";
+            string mode = armed ? "Active" : "Preview";
+            return $"{mode}  ·  {job}{Destination}  ·  {route.Guidance}\n{status}";
+        }
         public static IEnumerable<(RailTrack track, bool forward)> RemainingRoute =>
             route?.Remaining ?? Enumerable.Empty<(RailTrack, bool)>();
 
@@ -78,6 +85,7 @@ namespace DadsRouteManager
         internal static void Clear(string message)
         {
             RailGuide.Hide();
+            WorldMapGuide.Clear();
             leg = null;
             jobLoco = null;
             route = null;
@@ -142,12 +150,14 @@ namespace DadsRouteManager
                 if (leg != null && route.Arrived)
                 {
                     RailGuide.Hide();
+                    WorldMapGuide.Clear();
                     status = "Waiting for job task";
                     return;
                 }
                 if (protection == null || !protection.IsCurrent()) protection = new Protection();
                 status = route.Tick(protection, armed && Time.timeScale > 0);
                 RailGuide.Refresh(route, entry);
+                WorldMapGuide.Refresh(route, entry);
                 if (route.Arrived && leg == null) Clear(status);
             }
             catch (Exception ex)
@@ -178,6 +188,8 @@ namespace DadsRouteManager
         internal string Guidance { get; private set; } = "";
         internal string Destination { get; }
         internal int Count => steps.Count;
+        internal bool IsFor(TrainCar car) => loco != null && car != null &&
+            (car == loco || (loco.trainset != null && car.trainset == loco.trainset));
         internal bool Arrived => cursor == steps.Count - 1;
         internal IEnumerable<(RailTrack, bool)> Remaining => steps.Skip(cursor).Select(s => (s.Track, s.Forward));
 

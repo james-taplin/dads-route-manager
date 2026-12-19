@@ -2,7 +2,9 @@
 
 A Comms Radio route planner for manually driven trains in Derail Valley. Select a job or destination track, preview the route and enable progressive switching. You drive the train and observe signals.
 
-## Development build 0.3.0
+## Development build 0.4.0
+
+Preview a route to see the remaining planned path on the world map. Use **Controls → Hide map route** to turn it off independently of the guidance line along the rails. With Dad's Route HUD 0.6.2, the train's HUD also shows the selected job, destination, distance, next points and switching status. Cyan marks the plan, including any sections where NPC traffic has priority.
 
 Requires Unity Mod Manager and CommsRadioAPI 1.0.3. Dad's Route HUD is optional. Gameplay validation is pending. The offline fixtures exercise simulated jobs, track connections, signals and traffic reservations.
 

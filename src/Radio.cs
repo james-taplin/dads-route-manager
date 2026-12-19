@@ -136,6 +136,11 @@ namespace DadsRouteManager
                     return Monitor();
                 }),
                 ("Clear route", () => { Main.Clear("Route cleared"); return Home(); }),
+                (WorldMapGuide.Enabled ? "Hide map route" : "Show map route", () =>
+                {
+                    WorldMapGuide.Toggle();
+                    return Monitor();
+                }),
                 (RailGuide.Enabled ? "Hide route line" : "Show route line", () =>
                 {
                     RailGuide.Toggle();

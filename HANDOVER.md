@@ -1,4 +1,8 @@
-# Dad's Route Manager 0.3.0 — guidance checkpoint
+# Dad's Route Manager 0.4.0 — world map and HUD integration
+
+James authorised installation of this pair, superseding the earlier hold. The cyan world map overlay defaults on, projects absolute track geometry through MapMarkersController.GetMapPosition, clips travelled segments and clears on arrival or cancellation. Radio Controls toggles it independently of rail guidance. GetHudText supplies the matching train's plan to optional Dad's Route HUD 0.6.2. The HUD continues to observe actual points separately. Verify both displays in DV with James, including map reopening, station approaches, protected junctions and passenger stage changes. No automatic driving.
+
+## 0.3.0 — guidance checkpoint (historical)
 
 James is testing installed 0.2.0. Hold further installs until James requests one. RevisedDVRoute was already moved out of Mods. Public main is the reviewed 0.2.0 source snapshot and README. The original codex/routing-foundation history contains personal email metadata and stays local. Continue from codex/route-guidance.
 

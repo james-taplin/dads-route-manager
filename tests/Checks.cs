@@ -55,6 +55,12 @@ internal static partial class Checks
         shortWay.name = "B";
         Check(route.Tick(safety, false).Contains("alignment") && points.writes == 0, "preview only");
         Check(route.MetresToEntry == 200 && route.NextPoints == 100, "distance ends at destination entrance");
+        var mapDistances = new System.Collections.Generic.List<double> { 0, 15, 30, 45 };
+        Check(MapProgress.Endpoint(mapDistances, 45) == 3 && MapProgress.Endpoint(mapDistances, 46) == 3,
+            "map starts at full distance");
+        Check(MapProgress.Endpoint(mapDistances, 19) == 2 && MapProgress.Endpoint(mapDistances, 15) == 1,
+            "map trims behind train");
+        Check(MapProgress.Endpoint(mapDistances, 0) == 0, "map reaches destination");
         bogie.Span = 40;
         route.Tick(safety, false);
         var path = route.GuideSegments(90).ToArray();
