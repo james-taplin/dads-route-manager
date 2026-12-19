@@ -19,6 +19,7 @@ namespace DadsRouteManager
         private static Route route;
         private static Protection protection;
         private static JobLeg leg;
+        private static RailTrack selectedRail;
         private static TrainCar jobLoco;
         internal static string JobId => leg?.Job.ID;
         internal static bool Pending => pending;
@@ -67,12 +68,13 @@ namespace DadsRouteManager
             return true;
         }
 
-        internal static void Preview(string id, bool rear, JobLeg selected = null)
+        internal static void Preview(string id, bool rear, JobLeg selected = null, RailTrack rail = null)
         {
             Clear("Planning");
             target = id;
             reverse = rear;
             leg = selected;
+            selectedRail = rail;
             if (leg != null) jobLoco = PlayerManager.LastLoco;
             pending = true;
         }
@@ -87,6 +89,7 @@ namespace DadsRouteManager
             RailGuide.Hide();
             WorldMapGuide.Clear();
             leg = null;
+            selectedRail = null;
             jobLoco = null;
             route = null;
             protection = null;
@@ -145,7 +148,8 @@ namespace DadsRouteManager
                 if (pending)
                 {
                     pending = false;
-                    route = new Route(target, reverse, leg?.Track);
+                    route = new Route(target, reverse, leg?.Track, selectedRail);
+                    selectedRail = null;
                 }
                 if (leg != null && route.Arrived)
                 {
@@ -193,16 +197,19 @@ namespace DadsRouteManager
         internal bool Arrived => cursor == steps.Count - 1;
         internal IEnumerable<(RailTrack, bool)> Remaining => steps.Skip(cursor).Select(s => (s.Track, s.Forward));
 
-        internal Route(string target, bool reverse, Track jobTrack = null)
+        internal Route(string target, bool reverse, Track jobTrack = null, RailTrack rail = null)
         {
             if (target.Length == 0) throw new InvalidOperationException("Enter a track ID");
             loco = PlayerManager.LastLoco;
             this.reverse = reverse;
             var start = Position(out currentSpan);
-            var matches = RailTrackRegistryBase.RailTracks.Where(t => t != null && (jobTrack != null
-                ? ReferenceEquals(t.LogicTrack(), jobTrack)
-                : string.Equals(t.LogicTrack()?.ID?.FullID, target, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
-            if (matches.Length != 1) throw new InvalidOperationException("A unique destination track is required");
+            var matches = RailTrackRegistryBase.RailTracks
+                .Where(t => t != null && (ReferenceEquals(rail, null) || t == rail))
+                .Where(t => jobTrack != null ? ReferenceEquals(t.LogicTrack(), jobTrack)
+                    : string.Equals(t.LogicTrack()?.ID?.FullID, target, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            if (matches.Length == 0) throw new InvalidOperationException("Destination unavailable");
+            if (matches.Length > 1) throw new InvalidOperationException("Multiple tracks. Select by radio");
             Destination = target;
             steps = Planner.Find(start, matches[0], Exits, Length)
                 ?? throw new InvalidOperationException("No through route in this direction");

@@ -96,22 +96,35 @@ namespace DadsRouteManager
         private static Radio Stations()
         {
             var yards = RailTrackRegistryBase.RailTracks.Where(t => t != null)
-                .Select(t => t.LogicTrack()?.ID)
-                .Where(id => id != null && !id.IsGeneric() && !string.IsNullOrWhiteSpace(id.yardId))
-                .GroupBy(id => id.yardId).OrderBy(group => group.Key).ToArray();
+                .Distinct().Select(t => (rail: t, id: t.LogicTrack()?.ID))
+                .Where(x => x.id != null && !x.id.IsGeneric() && !string.IsNullOrWhiteSpace(x.id.yardId))
+                .GroupBy(x => x.id.yardId).OrderBy(group => group.Key).ToArray();
             if (yards.Length == 0) return Message("No station tracks");
             return Select("Select station", yards, yard => yard.Key, yard =>
-                Select("Track at " + yard.Key, yard.Select(id => id.FullID).Distinct().OrderBy(id => id).ToArray(),
-                    id => id, id => Heading(id, null, Stations), Stations), Menu);
+                Tracks(yard.Key, yard.Select(x => (x.rail, x.id.FullID))), Menu);
         }
 
-        private static Radio Heading(string id, JobLeg leg, Func<Radio> back)
+        private static Radio Tracks(string yard, System.Collections.Generic.IEnumerable<(RailTrack rail, string id)> tracks)
+        {
+            // Double Track 2.2.0's SM layout can give separate roads the same sign.
+            var options = tracks.GroupBy(t => t.id).OrderBy(group => group.Key)
+                .SelectMany(group => group.Select((track, index) =>
+                {
+                    string label = group.Count() == 1 ? track.id :
+                        $"{track.id}  {index + 1}/{group.Count()}\n{track.rail.GetKinkedPointSet().span:F0} m";
+                    return (track.rail, track.id, label);
+                })).ToArray();
+            return Select("Track at " + yard, options, item => item.label,
+                item => Heading(item.id, null, Stations, item.rail), Stations);
+        }
+
+        private static Radio Heading(string id, JobLeg leg, Func<Radio> back, RailTrack rail = null)
         {
             return Select(id, new[] { false, true }, rear => rear ? "Preview rearward" : "Preview forward",
                 rear =>
                 {
                     if (Main.Pending || Main.CurrentRoute != null) return Monitor();
-                    Main.Preview(id, rear, leg);
+                    Main.Preview(id, rear, leg, rail);
                     return Monitor();
                 }, back);
         }

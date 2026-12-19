@@ -52,6 +52,8 @@ internal static partial class Checks
         Check(route.Remaining.ElementAt(1).Item1 == shortWay, "lower distance beats first branch");
         shortWay.name = "Abandoned-0";
         Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "DoubleTrack exclusion");
+        shortWay.name = "Derail-SM";
+        Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "Double Track 2.2.0 derail siding");
         shortWay.name = "B";
         Check(route.Tick(safety, false).Contains("alignment") && points.writes == 0, "preview only");
         Check(route.MetresToEntry == 200 && route.NextPoints == 100, "distance ends at destination entrance");

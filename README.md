@@ -2,7 +2,9 @@
 
 A Comms Radio route planner for manually driven trains in Derail Valley. Select a job or destination track, preview the route and enable progressive switching. You drive the train and observe signals.
 
-## Development build 0.4.0
+## Development build 0.4.1
+
+For layouts such as Double Track 2.2.0, the radio lists separate tracks sharing a destination ID with their lengths and selection numbers. The route overlay uses the geographic world map. Double Track handles its own schematic route and station booklets.
 
 Preview a route to see the remaining planned path on the world map. Use **Controls → Hide map route** to turn it off independently of the guidance line along the rails. With Dad's Route HUD 0.6.2, the train's HUD also shows the selected job, destination, distance, next points and switching status. Cyan marks the plan, including any sections where NPC traffic has priority.
 

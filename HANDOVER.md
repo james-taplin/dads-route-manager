@@ -1,4 +1,12 @@
-# Dad's Route Manager 0.4.0 — world map and HUD integration
+# Dad's Route Manager 0.4.1 — Double Track 2.2.0 offline compatibility
+
+James has put installations on hold again while DV runs. Installed versions at this checkpoint are Manager 0.4.0, HUD 0.6.2 and Double Track 2.1.1. Leave game, mods and saves alone until James authorises an installation. The earlier installation authorisation below is historical.
+
+Compared the supplied Double Track 2.2.0 archive with 2.1.1. All 206 pre-existing method instruction listings matched. DoubleTrack.Books redraws the Normal layout junction route map and station booklet pages. These use separate schematic coordinates from MapMarkersController on the geographic world map. Keep native world projection, with no texture replacement or schematic painting. Both terrain.dat and target.csv differ. No conclusion about a save migration or world reset follows from the offline comparison.
+
+The layout assigns [Y]_[SM]_[H-05-S] to a track creation and a rename. Runtime ID duplication is unconfirmed. If multiple tracks share an ID the radio lists each with ordinal and length, retaining the exact selected rail through preview. Removed targets cancel. 64 simulated checks passed, plus 71/71 HUD metadata checks with the supplied 2.2.0 DLL in an isolated fixture. Live rendering, track registration and gameplay remain unverified.
+
+## 0.4.0 — world map and HUD integration
 
 James authorised installation of this pair, superseding the earlier hold. The cyan world map overlay defaults on, projects absolute track geometry through MapMarkersController.GetMapPosition, clips travelled segments and clears on arrival or cancellation. Radio Controls toggles it independently of rail guidance. GetHudText supplies the matching train's plan to optional Dad's Route HUD 0.6.2. The HUD continues to observe actual points separately. Verify both displays in DV with James, including map reopening, station approaches, protected junctions and passenger stage changes. No automatic driving.
 
