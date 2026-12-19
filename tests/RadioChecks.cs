@@ -68,6 +68,11 @@ internal static partial class Checks
         Check(Manager.IsArmed, "old enable action cannot toggle off");
         Press();
         Press(InputAction.Up);
+        Press(InputAction.Up);
+        Press();
+        Check(RailGuide.Enabled && Manager.IsArmed, "radio line toggle preserves switching");
+        Press();
+        Press(InputAction.Up);
         Press();
         Check(Manager.Destination == null, "radio clear");
 

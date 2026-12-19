@@ -117,7 +117,8 @@ namespace DadsRouteManager
         }
 
         private static string Summary() => Main.Pending ? "Planning" :
-            (Main.IsArmed ? "Active" : "Preview") + " " + Main.Destination + "\n" + Main.Status;
+            (Main.IsArmed ? "Active" : "Preview") + " " + Main.Destination + "\n" +
+            Main.CurrentRoute?.Guidance + "\n" + Main.Status;
 
         private static Radio Monitor() => new Radio(Main.JobId ?? Title, Summary(), "Controls", Controls, live: true);
 
@@ -135,6 +136,11 @@ namespace DadsRouteManager
                     return Monitor();
                 }),
                 ("Clear route", () => { Main.Clear("Route cleared"); return Home(); }),
+                (RailGuide.Enabled ? "Hide route line" : "Show route line", () =>
+                {
+                    RailGuide.Toggle();
+                    return Monitor();
+                }),
                 ("Exit radio menu", Home)
             };
             return Select(Main.Destination, actions, choice => choice.label,

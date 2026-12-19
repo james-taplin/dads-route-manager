@@ -27,6 +27,8 @@ namespace DadsRouteManager
         public static string Destination => route?.Destination;
         public static string Status => status;
         public static bool IsArmed => armed;
+        public static double? RemainingMetres => route?.MetresToEntry;
+        public static double? NextJunctionMetres => route?.NextPoints;
         public static IEnumerable<(RailTrack track, bool forward)> RemainingRoute =>
             route?.Remaining ?? Enumerable.Empty<(RailTrack, bool)>();
 
@@ -75,6 +77,7 @@ namespace DadsRouteManager
 
         internal static void Clear(string message)
         {
+            RailGuide.Hide();
             leg = null;
             jobLoco = null;
             route = null;
@@ -101,6 +104,7 @@ namespace DadsRouteManager
                 if (GUILayout.Button("Clear route")) Clear("Route cleared");
             }
             GUILayout.Label(status);
+            if (route != null) GUILayout.Label(route.Guidance);
         }
 
         private static void Update(UnityModManager.ModEntry entry, float delta)
@@ -113,6 +117,7 @@ namespace DadsRouteManager
                 Clear("World unavailable");
                 return;
             }
+            RailGuide.FollowOrigin();
             if (!pending && Time.unscaledTime < nextUpdate) return;
             nextUpdate = Time.unscaledTime + 0.5f;
             try
@@ -136,11 +141,13 @@ namespace DadsRouteManager
                 }
                 if (leg != null && route.Arrived)
                 {
+                    RailGuide.Hide();
                     status = "Waiting for job task";
                     return;
                 }
                 if (protection == null || !protection.IsCurrent()) protection = new Protection();
                 status = route.Tick(protection, armed && Time.timeScale > 0);
+                RailGuide.Refresh(route, entry);
                 if (route.Arrived && leg == null) Clear(status);
             }
             catch (Exception ex)
@@ -163,6 +170,12 @@ namespace DadsRouteManager
         private readonly HashSet<RailTrack> area = new HashSet<RailTrack>();
         private readonly HashSet<Junction> inspected = new HashSet<Junction>();
         private int cursor;
+        private readonly double[] metresFromEntry;
+        private readonly int[] nextJunction;
+        private double currentSpan;
+        internal double MetresToEntry { get; private set; }
+        internal double? NextPoints { get; private set; }
+        internal string Guidance { get; private set; } = "";
         internal string Destination { get; }
         internal int Count => steps.Count;
         internal bool Arrived => cursor == steps.Count - 1;
@@ -173,7 +186,7 @@ namespace DadsRouteManager
             if (target.Length == 0) throw new InvalidOperationException("Enter a track ID");
             loco = PlayerManager.LastLoco;
             this.reverse = reverse;
-            var start = Position(out _);
+            var start = Position(out currentSpan);
             var matches = RailTrackRegistryBase.RailTracks.Where(t => t != null && (jobTrack != null
                 ? ReferenceEquals(t.LogicTrack(), jobTrack)
                 : string.Equals(t.LogicTrack()?.ID?.FullID, target, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
@@ -181,6 +194,47 @@ namespace DadsRouteManager
             Destination = target;
             steps = Planner.Find(start, matches[0], Exits, Length)
                 ?? throw new InvalidOperationException("No through route in this direction");
+            metresFromEntry = new double[Count];
+            nextJunction = new int[Count];
+            nextJunction[Count - 1] = -1;
+            for (int i = Count - 2; i >= 0; i--)
+            {
+                var step = steps[i];
+                metresFromEntry[i] = metresFromEntry[i + 1] + Length(step.Track);
+                var junction = step.Forward ? step.Track.outJunction : step.Track.inJunction;
+                nextJunction[i] = junction != null ? i : nextJunction[i + 1];
+            }
+            UpdateGuidance(currentSpan);
+        }
+
+        private static string Distance(double metres) => metres < 1000 ? $"{metres:F0} m" : $"{metres / 1000:F1} km";
+
+        private void UpdateGuidance(double span)
+        {
+            currentSpan = span;
+            var step = steps[cursor];
+            double travelled = step.Forward ? span : Length(step.Track) - span;
+            MetresToEntry = Arrived ? 0 : Math.Max(0, metresFromEntry[cursor] - travelled);
+            int junction = nextJunction[cursor];
+            NextPoints = junction < 0 ? (double?)null : Math.Max(0, MetresToEntry - metresFromEntry[junction + 1]);
+            Guidance = Arrived ? "At track" : Distance(MetresToEntry) + " to track";
+            if (NextPoints.HasValue) Guidance += " / Points " + Distance(NextPoints.Value);
+        }
+
+        // Stop at the destination entrance. Each segment follows the planned branch
+        // even when the switch is still protected or aligned for another train.
+        internal IEnumerable<(RailTrack track, double from, double to)> GuideSegments(double range)
+        {
+            for (int i = cursor; i < Count - 1 && range > 0; i++)
+            {
+                var step = steps[i];
+                double length = Length(step.Track);
+                double from = i == cursor ? currentSpan : step.Forward ? 0 : length;
+                double take = Math.Min(range, step.Forward ? length - from : from);
+                if (take <= 0) continue;
+                yield return (step.Track, from, step.Forward ? from + take : from - take);
+                range -= take;
+            }
         }
 
         private Step<RailTrack> Position(out double span)
@@ -251,6 +305,7 @@ namespace DadsRouteManager
             var current = Position(out double span);
             while (cursor < steps.Count && !steps[cursor].Equals(current)) cursor++;
             if (cursor == steps.Count) throw new InvalidOperationException("Off route. Preview again");
+            UpdateGuidance(span);
             if (cursor == steps.Count - 1) return "Destination track reached";
             if ((reverse ? -1 : 1) * loco.GetForwardSpeed() < -0.2f) return "Holding — moving away from route";
             SampleCars(current, span);

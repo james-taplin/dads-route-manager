@@ -1,4 +1,12 @@
-# Dad's Route Manager 0.2.0 — radio and jobs checkpoint
+# Dad's Route Manager 0.3.0 — guidance checkpoint
+
+James is testing installed 0.2.0. Hold further installs until James requests one. RevisedDVRoute was already moved out of Mods. Public main is the reviewed 0.2.0 source snapshot and README. The original codex/routing-foundation history contains personal email metadata and stays local. Continue from codex/route-guidance.
+
+Radio and UMM display distance to destination track entry and the next junction along the selected path. Main.RemainingMetres and Main.NextJunctionMetres expose nullable distances for HUD consumers. Controls offers a session toggle for an optional cyan planned-route line, initially hidden, extending up to 500 m along the intended branches even when held. Uses one LineRenderer, native points and origin translation. Line visibility does not indicate signal clearance.
+
+Release compiled cleanly. 51 offline checks passed including forward and rearward spans, distance updates, planned branch clipping and radio line toggle. Unity rendering is excluded from the fixture. Visual alignment, origin shifts, visibility, performance and radio text fit await James's gameplay checks after a separately authorised install.
+
+## 0.2.0 — radio and jobs checkpoint
 
 ## Radio and jobs
 

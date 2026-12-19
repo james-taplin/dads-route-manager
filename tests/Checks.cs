@@ -54,6 +54,14 @@ internal static partial class Checks
         Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "DoubleTrack exclusion");
         shortWay.name = "B";
         Check(route.Tick(safety, false).Contains("alignment") && points.writes == 0, "preview only");
+        Check(route.MetresToEntry == 200 && route.NextPoints == 100, "distance ends at destination entrance");
+        bogie.Span = 40;
+        route.Tick(safety, false);
+        var path = route.GuideSegments(90).ToArray();
+        Check(route.MetresToEntry == 160 && route.NextPoints == 60, "live distances follow bogie");
+        Check(path.Length == 2 && path[0].from == 40 && path[0].to == 100 &&
+            path[1].track == shortWay && path[1].to == 30, "guidance clips planned branch to range");
+        bogie.Span = 0;
         void Hold(string expected)
         {
             string result = route.Tick(safety, true);
@@ -103,7 +111,10 @@ internal static partial class Checks
         points.selectedBranch = 0;
         bogie.track = shortWay;
         bogie.Span = 95;
-        new Route("A", true).Tick(safety, true);
+        var rear = new Route("A", true);
+        rear.Tick(safety, true);
+        var segment = rear.GuideSegments(500).Single();
+        Check(segment.from == 95 && segment.to == 0 && rear.NextPoints == 95, "rearward guidance");
         Check(points.selectedBranch == 1, "trailing approach");
         // Travel around a balloon loop, re-entering the same points from the opposite leg.
         shortWay.output.Clear();
