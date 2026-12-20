@@ -1,4 +1,8 @@
-# Yet Another Route Setter 0.4.1
+# Yet Another Route Setter 0.4.2
+
+The radio title uses two lines. New manual and job routes start armed. Pause persists across job legs. The 800 m cutoff is removed. Each half-second check follows the route until a hold, repeated junction, first required change or destination. The 35 m margin and protections remain. James should check title fit, distant release behind traffic and performance on long routes. No installation or gameplay testing.
+
+## 0.4.1 release history
 
 Continue on `main` in `james-taplin/dads-route-manager`. Use tag `YetAnotherRouteSetter-v0.4.1` and asset `YetAnotherRouteSetter-0.4.1.zip`. Keep the UMM ID `DadsRouteManager` and type `DadsRouteManager.Main` because Dad's Route HUD 0.6.2 looks up both to call `GetHudText`. The assembly and package folder use `YetAnotherRouteSetter`.
 

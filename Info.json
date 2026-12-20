@@ -2,7 +2,7 @@
   "Id": "DadsRouteManager",
   "DisplayName": "Yet Another Route Setter",
   "Author": "James",
-  "Version": "0.4.1",
+  "Version": "0.4.2",
   "Requirements": ["CommsRadioAPI-1.0.3"],
   "AssemblyName": "YetAnotherRouteSetter.dll",
   "EntryMethod": "DadsRouteManager.Main.Load",

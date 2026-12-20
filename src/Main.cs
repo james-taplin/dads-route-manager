@@ -34,7 +34,7 @@ namespace DadsRouteManager
         {
             if (route == null || !route.IsFor(car)) return "";
             string job = JobId == null ? "" : JobId + "  ·  ";
-            string mode = armed ? "Active" : "Preview";
+            string mode = armed ? "Active" : "Paused";
             return $"{mode}  ·  {job}{Destination}  ·  {route.Guidance}\n{status}";
         }
         public static IEnumerable<(RailTrack track, bool forward)> RemainingRoute =>
@@ -68,9 +68,10 @@ namespace DadsRouteManager
             return true;
         }
 
-        internal static void Preview(string id, bool rear, JobLeg selected = null, RailTrack rail = null)
+        internal static void StartRoute(string id, bool rear, JobLeg selected = null, RailTrack rail = null)
         {
             Clear("Planning");
+            armed = true;
             target = id;
             reverse = rear;
             leg = selected;
@@ -105,7 +106,7 @@ namespace DadsRouteManager
             {
                 target = GUILayout.TextField(target, 64);
                 reverse = GUILayout.Toggle(reverse, "Start towards the rear of the locomotive");
-                if (GUILayout.Button("Preview route")) Preview(target.Trim(), reverse);
+                if (GUILayout.Button("Start route")) StartRoute(target.Trim(), reverse);
             }
             else
             {
@@ -175,7 +176,6 @@ namespace DadsRouteManager
 
     internal sealed class Route
     {
-        private const double Horizon = 800;
         private const double Margin = 35;
         private readonly TrainCar loco;
         private readonly bool reverse;
@@ -323,7 +323,7 @@ namespace DadsRouteManager
         {
             var current = Position(out double span);
             while (cursor < steps.Count && !steps[cursor].Equals(current)) cursor++;
-            if (cursor == steps.Count) throw new InvalidOperationException("Off route. Preview again");
+            if (cursor == steps.Count) throw new InvalidOperationException("Off route. Start again");
             UpdateGuidance(span);
             if (cursor == steps.Count - 1) return "Destination track reached";
             if ((reverse ? -1 : 1) * loco.GetForwardSpeed() < -0.2f) return "Holding — moving away from route";
@@ -331,7 +331,7 @@ namespace DadsRouteManager
             double distance = 0;
             area.Clear();
             inspected.Clear();
-            for (int i = cursor; i < steps.Count - 1 && distance <= Horizon; i++)
+            for (int i = cursor; i < steps.Count - 1; i++)
             {
                 var step = steps[i];
                 var next = steps[i + 1];
@@ -341,7 +341,6 @@ namespace DadsRouteManager
                 if (stop != null) return stop;
                 distance += step.Forward ? length - origin : origin;
                 area.Add(step.Track);
-                if (distance > Horizon) break;
                 if (!Exits(step).Contains(next)) throw new InvalidOperationException("Track layout changed");
                 area.Add(next.Track);
                 var junction = step.Forward ? step.Track.outJunction : step.Track.inJunction;

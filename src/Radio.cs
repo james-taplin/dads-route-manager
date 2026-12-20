@@ -9,7 +9,7 @@ namespace DadsRouteManager
 {
     internal sealed class Radio : AStateBehaviour
     {
-        private const string Title = "Yet Another Route Setter";
+        private const string Title = "Yet Another\nRoute Setter";
         private static CommsRadioMode mode;
         private static UnityModManager.ModEntry mod;
         private static float retryAfter;
@@ -120,17 +120,17 @@ namespace DadsRouteManager
 
         private static Radio Heading(string id, JobLeg leg, Func<Radio> back, RailTrack rail = null)
         {
-            return Select(id, new[] { false, true }, rear => rear ? "Preview rearward" : "Preview forward",
+            return Select(id, new[] { false, true }, rear => rear ? "Start rearward" : "Start forward",
                 rear =>
                 {
                     if (Main.Pending || Main.CurrentRoute != null) return Monitor();
-                    Main.Preview(id, rear, leg, rail);
+                    Main.StartRoute(id, rear, leg, rail);
                     return Monitor();
                 }, back);
         }
 
         private static string Summary() => Main.Pending ? "Planning" :
-            (Main.IsArmed ? "Active" : "Preview") + " " + Main.Destination + "\n" +
+            (Main.IsArmed ? "Active" : "Paused") + " " + Main.Destination + "\n" +
             Main.CurrentRoute?.Guidance + "\n" + Main.Status;
 
         private static Radio Monitor() => new Radio(Main.JobId ?? Title, Summary(), "Controls", Controls, live: true);

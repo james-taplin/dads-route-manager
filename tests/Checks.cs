@@ -112,8 +112,15 @@ internal static partial class Checks
         DadsRouteManager.Main.TrackRestriction += veto;
         Hold("Third party");
         DadsRouteManager.Main.TrackRestriction -= veto;
+        approach.span = 2000;
+        route = new Route("D", false);
+        RailGraph.s_instance.reserved = shortWay;
+        Hold("AI Traffic reservation");
+        RailGraph.s_instance.reserved = null;
         route.Tick(safety, true);
-        Check(points.writes == 1 && points.selectedBranch == 1, "release and align");
+        Check(points.writes == 1 && points.selectedBranch == 1 && route.NextPoints == 2000,
+            "align 2 km away on first tick after release");
+        approach.span = 100;
         route.Tick(safety, true);
         Check(points.writes == 1, "no redundant writes");
         points.selectedBranch = 0;

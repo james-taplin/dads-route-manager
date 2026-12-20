@@ -18,7 +18,7 @@ internal static partial class Checks
         ControllerAPI.Ready();
         Check(CommsRadioMode.Count == 1, "radio registered once");
         var state = CommsRadioMode.Start;
-        Check(state.state.lcdTitle == "Yet Another Route Setter", "radio displays mod name");
+        Check(state.state.lcdTitle == "Yet Another\nRoute Setter", "radio displays mod name");
         void Press(InputAction action = InputAction.Activate)
         {
             var next = state.OnAction(null, action);
@@ -56,13 +56,10 @@ internal static partial class Checks
         Press();
         Press();
         Tick();
-        Check(Manager.Destination == "B-1" && !Manager.IsArmed, "station to manual preview");
-        Check(Manager.GetHudText(loco).Contains("Preview  ·  B-1") &&
-            Manager.GetHudText(loco).Contains("100 m to track"), "HUD preview and distance");
+        Check(Manager.Destination == "B-1" && Manager.IsArmed, "manual route starts armed");
+        Check(Manager.GetHudText(loco).Contains("Active  ·  B-1") &&
+            Manager.GetHudText(loco).Contains("100 m to track"), "HUD active route and distance");
         Check(Manager.GetHudText(new TrainCar()) == "", "unrelated locomotive hides guidance");
-        Press();
-        Press();
-        Check(Manager.IsArmed, "radio arm");
         Press();
         Press();
         Check(!Manager.IsArmed, "radio pause");
@@ -102,8 +99,7 @@ internal static partial class Checks
         Press();
         Tick();
         Check(Manager.Status.Contains("Waiting"), "wait on platform");
-        Press();
-        Press();
+        Check(Manager.IsArmed, "job starts armed");
         board.state = TaskState.Done;
         Tick();
         Check(Manager.Destination == "B-1" && Manager.IsArmed, "advance to rural stop");
@@ -142,17 +138,16 @@ internal static partial class Checks
         shunt.tasks.Add(Group(TaskType.Parallel, Leg(a), Leg(c)));
         jobs.Add(shunt);
         Check(JobLeg.Choices().Select(x => x.Track).SequenceEqual(new Track[] { a, c }), "parallel shunt choices");
-        Manager.Preview("A-1", false, JobLeg.Choices().First());
+        Manager.StartRoute("A-1", false, JobLeg.Choices().First());
         jobs.Clear();
         Tick();
         Check(Manager.Destination == null && !Manager.Pending, "removed job cancelled");
         var freight = new Job { ID = "FH-1" };
         freight.tasks.Add(Leg(c));
         jobs.Add(freight);
-        Manager.Preview("C-1", false, JobLeg.Choices().Single());
+        Manager.StartRoute("C-1", false, JobLeg.Choices().Single());
         Tick();
-        Check(Manager.Destination == "C-1", "base freight preview");
-        Manager.ToggleSwitching();
+        Check(Manager.Destination == "C-1", "base freight route");
         freight.State = JobState.Completed;
         Tick();
         Check(!Manager.IsArmed && Manager.Destination == null, "job completion disarms");
@@ -176,7 +171,7 @@ internal static partial class Checks
         Press();
         Tick();
         Check(Manager.RemainingRoute.Last().track == second, "radio retains selected physical track");
-        Manager.Preview(first.name, false, rail: first);
+        Manager.StartRoute(first.name, false, rail: first);
         RailTrackRegistryBase.RailTracks = new[] { a, second };
         Tick();
         Check(Manager.Destination == null, "removed road cannot redirect to another with same ID");
