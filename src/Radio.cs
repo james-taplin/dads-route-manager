@@ -9,7 +9,7 @@ namespace DadsRouteManager
 {
     internal sealed class Radio : AStateBehaviour
     {
-        private const string Title = "Dad's Route Manager";
+        private const string Title = "Yet Another Route Setter";
         private static CommsRadioMode mode;
         private static UnityModManager.ModEntry mod;
         private static float retryAfter;

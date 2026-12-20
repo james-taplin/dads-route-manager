@@ -1,10 +1,10 @@
 {
   "Id": "DadsRouteManager",
-  "DisplayName": "Dad's Route Manager",
+  "DisplayName": "Yet Another Route Setter",
   "Author": "James",
   "Version": "0.4.1",
   "Requirements": ["CommsRadioAPI-1.0.3"],
-  "AssemblyName": "DadsRouteManager.dll",
+  "AssemblyName": "YetAnotherRouteSetter.dll",
   "EntryMethod": "DadsRouteManager.Main.Load",
   "ManagerVersion": "0.32.4.0",
   "LoadAfter": ["DoubleTrack", "DVSignals", "AITraffic", "DVDispatchATC"]

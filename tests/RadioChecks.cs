@@ -18,6 +18,7 @@ internal static partial class Checks
         ControllerAPI.Ready();
         Check(CommsRadioMode.Count == 1, "radio registered once");
         var state = CommsRadioMode.Start;
+        Check(state.state.lcdTitle == "Yet Another Route Setter", "radio displays mod name");
         void Press(InputAction action = InputAction.Activate)
         {
             var next = state.OnAction(null, action);

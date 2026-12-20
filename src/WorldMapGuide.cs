@@ -125,7 +125,7 @@ namespace DadsRouteManager
             var shader = Shader.Find("Sprites/Default");
             if (shader == null) throw new InvalidOperationException("Missing map shader");
             material = new Material(shader);
-            line = new GameObject("Dad's planned route").AddComponent<LineRenderer>();
+            line = new GameObject("Yet Another Route Setter planned route").AddComponent<LineRenderer>();
             line.gameObject.layer = map.gameObject.layer;
             line.transform.SetParent(map.transform, false);
             line.transform.localRotation = Quaternion.Euler(-90, 0, 0);

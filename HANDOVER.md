@@ -1,6 +1,12 @@
-# Dad's Route Manager 0.4.1 — Double Track 2.2.0 offline compatibility
+# Yet Another Route Setter 0.4.1
 
-James has put installations on hold again while DV runs. Installed versions at this checkpoint are Manager 0.4.0, HUD 0.6.2 and Double Track 2.1.1. Leave game, mods and saves alone until James authorises an installation. The earlier installation authorisation below is historical.
+Continue on `main` in `james-taplin/dads-route-manager`. Use tag `YetAnotherRouteSetter-v0.4.1` and asset `YetAnotherRouteSetter-0.4.1.zip`. Keep the UMM ID `DadsRouteManager` and type `DadsRouteManager.Main` because Dad's Route HUD 0.6.2 looks up both to call `GetHudText`. The assembly and package folder use `YetAnotherRouteSetter`.
+
+All 65 offline checks passed after the rename, including the radio home title. James still needs to verify the longer title fits on the radio and HUD guidance appears in game. No installation was made.
+
+## Double Track 2.2.0 offline compatibility
+
+James has put installations on hold again while DV runs. Installed versions at this checkpoint are Yet Another Route Setter 0.4.0, HUD 0.6.2 and Double Track 2.1.1. Leave game, mods and saves alone until James authorises an installation. The earlier installation authorisation below is historical.
 
 Compared the supplied Double Track 2.2.0 archive with 2.1.1. All 206 pre-existing method instruction listings matched. DoubleTrack.Books redraws the Normal layout junction route map and station booklet pages. These use separate schematic coordinates from MapMarkersController on the geographic world map. Keep native world projection, with no texture replacement or schematic painting. Both terrain.dat and target.csv differ. No conclusion about a save migration or world reset follows from the offline comparison.
 
@@ -12,7 +18,7 @@ James authorised installation of this pair, superseding the earlier hold. The cy
 
 ## 0.3.0 — guidance checkpoint (historical)
 
-James is testing installed 0.2.0. Hold further installs until James requests one. RevisedDVRoute was already moved out of Mods. Public main is the reviewed 0.2.0 source snapshot and README. The original codex/routing-foundation history contains personal email metadata and stays local. Continue from codex/route-guidance.
+At this checkpoint James was testing installed 0.2.0. RevisedDVRoute was already moved out of Mods. Public main then contained the reviewed 0.2.0 source snapshot and README. The original codex/routing-foundation history stays local. The guidance work originally continued on codex/route-guidance.
 
 Radio and UMM display distance to destination track entry and the next junction along the selected path. Main.RemainingMetres and Main.NextJunctionMetres expose nullable distances for HUD consumers. Controls offers a session toggle for an optional cyan planned-route line, initially hidden, extending up to 500 m along the intended branches even when held. Uses one LineRenderer, native points and origin translation. Line visibility does not indicate signal clearance.
 
@@ -22,11 +28,11 @@ Release compiled cleanly. 51 offline checks passed including forward and rearwar
 
 ## Radio and jobs
 
-CommsRadioAPI 1.0.3 is required. Dad's Route HUD, Passenger Jobs and Circle Hauls remain optional. Select Dad's Route Manager on the radio and activate Open. Use the mode buttons to cycle menu choices and activate to confirm. Select Route from job, or Route to track for a station and track. Preview forward or rearward, then select Controls and Enable switching. Controls also offers pause, clear and exit. Switching stays armed when leaving the radio. Last status shows the previous result. The API provides no individual mode removal call, so disabling the mod leaves its existing mode inert until controller destruction.
+CommsRadioAPI 1.0.3 is required. Dad's Route HUD, Passenger Jobs and Circle Hauls remain optional. Select Yet Another Route Setter on the radio and activate Open. Use the mode buttons to cycle menu choices and activate to confirm. Select Route from job, or Route to track for a station and track. Preview forward or rearward, then select Controls and Enable switching. Controls also offers pause, clear and exit. Switching stays armed when leaving the radio. Last status shows the previous result. The API provides no individual mode removal call, so disabling the mod leaves its existing mode inert until controller destruction.
 
 Use JobsManager.currentJobs and native task destinations. All new tasks can already be InProgress. Only visit the first unfinished child of each Sequential task. Present parallel destinations separately, grouping duplicate tracks. Use exact native track references for jobs, including generic Passenger Jobs tracks. A selected task stays active until DV updates it. Arrival on the track alone cannot complete boarding, unloading or a warehouse action. A single next destination replans with the same locomotive, starting end and switching setting. Multiple new choices require selection again. If the next stage needs the other starting end, reopen Route from job and preview the other direction. Job completion, abandonment, locomotive change and invalid selections clear the route.
 
-Verified against installed game types and CommsRadioAPI 1.0.3. Inspected Passenger Jobs 5.3.1 city and rural tasks and Circle Hauls 1.05.00 sequential haul and parallel warehouse tasks. Release build clean. 46 offline checks passed using simulated game, radio, jobs and traffic contracts. James's DV checks are pending. Check radio visibility after a save reload, preview and pause, a branching shunt, boarding and unloading at one passenger platform, and a Circle Haul return leg. Recheck the traffic holds below. Package only the manager DLL and Info.json.
+Verified against installed game types and CommsRadioAPI 1.0.3. Inspected Passenger Jobs 5.3.1 city and rural tasks and Circle Hauls 1.05.00 sequential haul and parallel warehouse tasks. Release build clean. 46 offline checks passed using simulated game, radio, jobs and traffic contracts. James's DV checks are pending. Check radio visibility after a save reload, preview and pause, a branching shunt, boarding and unloading at one passenger platform, and a Circle Haul return leg. Recheck the traffic holds below. Package only the mod DLL and Info.json.
 
 ## Routing foundation from 0.1.0
 
@@ -44,7 +50,7 @@ Read-only Main.RemainingRoute, Destination, Status and IsArmed are available for
 
 ## Build and 0.1.0 verification history
 
-Build with the x64 .NET SDK using dotnet build DadsRouteManager.csproj -c Release. Override GamePath as needed. Run dotnet run --project tests/Checks.csproj -c Release. Package only Info.json and DadsRouteManager.dll inside DadsRouteManager/.
+Build with the x64 .NET SDK using dotnet build YetAnotherRouteSetter.csproj -c Release. Override GamePath as needed. Run dotnet run --project tests/Checks.csproj -c Release. Package only Info.json and YetAnotherRouteSetter.dll inside YetAnotherRouteSetter/.
 
 Release compiled against installed DV and UMM with zero warnings or errors. 23 checks passed using production source and in-memory fixtures. Read metadata in DV Signals 1.1.3, DVDispatchATC 0.5.3 and the AI Traffic 0.3.0 download. AI Traffic uses SwitchController.IsSwitchLockedByAI and RailGraph.IsTrackReserved. The standalone AI Traffic folder was absent. Installed DoubleTrack 2.1.1 inspected. No installed mod files changed.
 

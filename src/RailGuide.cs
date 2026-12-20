@@ -39,7 +39,7 @@ namespace DadsRouteManager
             var shader = Shader.Find("Sprites/Default");
             if (shader == null) throw new InvalidOperationException("Route line shader unavailable");
             material = new Material(shader);
-            line = new GameObject("Dad's Route Manager guidance").AddComponent<LineRenderer>();
+            line = new GameObject("Yet Another Route Setter guidance").AddComponent<LineRenderer>();
             line.useWorldSpace = false;
             line.sharedMaterial = material;
             line.startColor = line.endColor = new Color(0.1f, 0.85f, 1f, 0.9f);
