@@ -21,13 +21,13 @@ Requires Unity Mod Manager and CommsRadioAPI 1.0.3. Dad's Route HUD is optional.
 3. Choose **Start forward** or **Start rearward** from the last locomotive. Switching starts immediately.
 4. Under **Controls**, use **Pause switching** or **Clear route** to stop automatic point changes. Leaving the radio menu keeps switching active.
 
-Every half second the mod checks the route ahead without a distance limit. It changes at most one junction per check. Once traffic clears and all protections permit, the next required points can change even kilometres away. Points less than 35 m ahead cannot be changed automatically.
+Every half second the mod checks the route ahead up to the managed distance. Choose 500 m, 1 km, 1.5 km, 2 km or Max from the radio menu, **Controls** or the UMM settings. The default is 1.5 km, the range within which DV Signals keeps signal aspects current. Max follows the route to the first hold or required change. The choice is saved. It changes at most one junction per check. With Max, once traffic clears and all protections permit, the next required points can change even kilometres away. Points less than 35 m ahead cannot be changed automatically.
 
 The radio shows distances to the destination track entrance and next points. Select **Controls → Show route line** to see up to 500 metres of the planned path in cyan. It follows the intended route even when signals or traffic hold switching.
 
 Jobs follow current task destinations, including Passenger Jobs and Circle Hauls. Choose between parallel shunting destinations. When the next leg needs a different starting direction, select the job again and start from the other end.
 
-The planner checks physical occupancy and reads optional DV Signals, AI Traffic and DV Live CTC reservations. A planned path does not grant movement authority. The initial implementation assumes a leading locomotive, skips turntables and requires manual handling of reversals.
+The planner checks physical occupancy and reads optional DV Signals, AI Traffic and DV Live CTC reservations. Your own DV Signals reservations do not hold the route in single player. In a multiplayer session they hold, because DV Signals does not record which player made one. Unlit DV Signals heads count as out of use. A planned path does not grant movement authority. The initial implementation assumes a leading locomotive, skips turntables and requires manual handling of reversals.
 
 ## Building
 

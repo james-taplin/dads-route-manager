@@ -14,7 +14,8 @@ namespace DadsRouteManager
         private static LineRenderer line;
         private static Material material;
         private static Route drawn;
-        private static float retryAfter;
+        private static MapMarkersController[] candidates = new MapMarkersController[0];
+        private static float rescanAfter;
         private static double originalLength;
         internal static bool Enabled { get; private set; } = true;
 
@@ -47,14 +48,8 @@ namespace DadsRouteManager
                 if (drawn != route || line == null || route.MetresToEntry > originalLength + 0.5)
                 {
                     Clear();
-                    if (Time.unscaledTime < retryAfter) return;
-                    var map = Array.Find(Resources.FindObjectsOfTypeAll<MapMarkersController>(),
-                        item => item != null && item.gameObject.scene.isLoaded && item.isActiveAndEnabled);
-                    if (map == null)
-                    {
-                        retryAfter = Time.unscaledTime + 2;
-                        return;
-                    }
+                    var map = FindMap();
+                    if (map == null) return;
                     Create(map, route);
                 }
                 if (!line.gameObject.activeInHierarchy) return;
@@ -77,6 +72,20 @@ namespace DadsRouteManager
                 Enabled = false;
                 entry.Logger.Warning("Map route unavailable. " + ex.Message);
             }
+        }
+
+        // FindObjectsOfTypeAll walks every loaded object. A stowed map is inactive but
+        // stays loaded, so keep the scene maps from one scan and only check whether one
+        // has been taken out. Rescan occasionally for a newly spawned map.
+        private static MapMarkersController FindMap()
+        {
+            foreach (var item in candidates)
+                if (item != null && item.isActiveAndEnabled) return item;
+            if (Time.unscaledTime < rescanAfter) return null;
+            rescanAfter = Time.unscaledTime + 30;
+            candidates = Array.FindAll(Resources.FindObjectsOfTypeAll<MapMarkersController>(),
+                item => item != null && item.gameObject.scene.isLoaded);
+            return Array.Find(candidates, item => item.isActiveAndEnabled);
         }
 
         private static void Create(MapMarkersController map, Route route)

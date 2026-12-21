@@ -58,19 +58,28 @@ namespace DadsRouteManager
             this.live = live;
         }
 
-        private static Radio Home() => new Radio(Title, "Routes and jobs", "Open", Menu);
+        private static Radio Home() => new Radio("Yet Another", "Routes and jobs", "Route Setter", Menu);
 
-        private static Radio Menu()
+        private static Radio Menu() => Menu(0);
+
+        private static Radio Menu(int index)
         {
             if (Main.Pending || Main.Destination != null) return Monitor();
             var choices = new (string label, Func<Radio> open)[]
             {
                 ("Route from job", Jobs),
                 ("Route to track", Stations),
-                ("Last status", () => Message(Main.Status))
+                ("Last status", () => Message(Main.Status)),
+                (RangeLabel(), () =>
+                {
+                    Main.CycleRange();
+                    return Menu(3);
+                })
             };
-            return Select(Title, choices, choice => choice.label, choice => choice.open(), Home);
+            return Select(Title, choices, choice => choice.label, choice => choice.open(), Home, index);
         }
+
+        private static string RangeLabel() => "Managed distance\n" + Main.RangeLabel;
 
         private static Radio Message(string message) => new Radio(Title, message, "Back", Menu);
 
@@ -129,13 +138,33 @@ namespace DadsRouteManager
                 }, back);
         }
 
-        private static string Summary() => Main.Pending ? "Planning" :
-            (Main.IsArmed ? "Active" : "Paused") + " " + Main.Destination + "\n" +
-            Main.CurrentRoute?.Guidance + "\n" + Main.Status;
+        private static string summary, summaryDestination, summaryGuidance, summaryStatus;
+        private static int summaryFlags = -1;
+
+        // OnUpdate runs every frame while the monitor shows. Rebuild the text only when
+        // the half-second update has produced new strings.
+        private static string Summary()
+        {
+            string destination = Main.Destination;
+            string guidance = Main.CurrentRoute?.Guidance;
+            string status = Main.Status;
+            int flags = (Main.Pending ? 1 : 0) | (Main.IsArmed ? 2 : 0);
+            if (summary != null && flags == summaryFlags && ReferenceEquals(destination, summaryDestination) &&
+                ReferenceEquals(guidance, summaryGuidance) && ReferenceEquals(status, summaryStatus))
+                return summary;
+            summaryFlags = flags;
+            summaryDestination = destination;
+            summaryGuidance = guidance;
+            summaryStatus = status;
+            return summary = Main.Pending ? "Planning" :
+                (Main.IsArmed ? "Active" : "Paused") + " " + destination + "\n" + guidance + "\n" + status;
+        }
 
         private static Radio Monitor() => new Radio(Main.JobId ?? Title, Summary(), "Controls", Controls, live: true);
 
-        private static Radio Controls()
+        private static Radio Controls() => Controls(0);
+
+        private static Radio Controls(int index)
         {
             if (Main.Pending) return Monitor();
             if (Main.Destination == null) return Message(Main.Status);
@@ -159,10 +188,15 @@ namespace DadsRouteManager
                     RailGuide.Toggle();
                     return Monitor();
                 }),
+                (RangeLabel(), () =>
+                {
+                    Main.CycleRange();
+                    return Controls(4);
+                }),
                 ("Exit radio menu", Home)
             };
             return Select(Main.Destination, actions, choice => choice.label,
-                choice => selected == Main.CurrentRoute ? choice.run() : Menu(), Monitor);
+                choice => selected == Main.CurrentRoute ? choice.run() : Menu(), Monitor, index);
         }
 
         public override AStateBehaviour OnAction(CommsRadioUtility utility, InputAction action)

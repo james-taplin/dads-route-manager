@@ -63,7 +63,8 @@ namespace DadsRouteManager
             return null;
         }
 
-        internal static string Guard<T>(IEnumerable<T> area, IEnumerable<Func<T, string>> readers)
+        // Concrete collection types keep the enumerators unboxed on the half-second path.
+        internal static string Guard<T>(HashSet<T> area, List<Func<T, string>> readers)
         {
             foreach (var track in area)
             {

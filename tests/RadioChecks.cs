@@ -18,7 +18,7 @@ internal static partial class Checks
         ControllerAPI.Ready();
         Check(CommsRadioMode.Count == 1, "radio registered once");
         var state = CommsRadioMode.Start;
-        Check(state.state.lcdTitle == "Yet Another\nRoute Setter", "radio displays mod name");
+        Check(state.state.lcdTitle == "Yet Another" && state.state.lcdAction == "Route Setter", "radio displays mod name");
         void Press(InputAction action = InputAction.Activate)
         {
             var next = state.OnAction(null, action);
@@ -154,9 +154,15 @@ internal static partial class Checks
         var first = new RailTrack { name = "SM-H-05-S", span = 130 };
         var second = new RailTrack { name = "SM-H-05-S", span = 240 };
         loco.Bogies[0].track = a;
-        a.output.Clear();
-        a.output.Add(new Junction.Branch(first, true));
-        a.output.Add(new Junction.Branch(second, true));
+        // A track has one plain exit unless a junction joins it to several.
+        var fork = new Junction { inBranch = new Junction.Branch(a, false) };
+        fork.outBranches.Add(new Junction.Branch(first, true));
+        fork.outBranches.Add(new Junction.Branch(second, true));
+        a.outJunction = fork;
+        a.output = fork.outBranches;
+        first.inJunction = second.inJunction = fork;
+        first.input.Add(fork.inBranch);
+        second.input.Add(fork.inBranch);
         RailTrackRegistryBase.RailTracks = new[] { a, first, second };
         state = CommsRadioMode.Start;
         Press();
@@ -175,6 +181,22 @@ internal static partial class Checks
         RailTrackRegistryBase.RailTracks = new[] { a, second };
         Tick();
         Check(Manager.Destination == null, "removed road cannot redirect to another with same ID");
+        state = CommsRadioMode.Start;
+        Press();
+        Press(InputAction.Up);
+        Press(InputAction.Up);
+        Press(InputAction.Up);
+        Check(state.state.lcdContent == "Managed distance\n1.5 km", "radio shows 1.5 km default");
+        Press();
+        Check(state.state.lcdContent == "Managed distance\n2.0 km" && Manager.ManagedRange == 2000 &&
+            Preferences.Saved == 2000, "radio cycles and saves managed distance");
+        Press();
+        Check(double.IsInfinity(Manager.ManagedRange) && state.state.lcdContent.EndsWith("Max"), "managed distance reaches max");
+        Press();
+        Check(state.state.lcdContent == "Managed distance\n500 m", "managed distance wraps to 500 m");
+        Press();
+        Press();
+        Check(Manager.ManagedRange == 1500, "managed distance returns to default");
         entry.OnToggle(entry, false);
         Check(ControllerAPI.Ready == null, "radio unsubscribes");
     }

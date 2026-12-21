@@ -92,7 +92,10 @@ internal static partial class Checks
         Hold("CTC traffic");
         ctc.occupied = false;
         TrackReserver.reserved = longWay;
-        Hold("DV Signals reservation");
+        Check(route.Tick(safety, false).Contains("alignment"), "own DV Signals reservation does not hold");
+        MultiplayerIntegration.IsMpRunning = true;
+        Hold("DV Signals reservation (multiplayer)");
+        MultiplayerIntegration.IsMpRunning = false;
         TrackReserver.reserved = null;
         head.DisallowPassing = true;
         string signalled = route.Tick(safety, true);
@@ -103,6 +106,9 @@ internal static partial class Checks
         head.DisallowPassing = false;
         points.selectedBranch = 0;
         points.writes = 0;
+        head.Unlit = true;
+        Check(!route.Tick(safety, false).Contains("DV Signals") && points.writes == 0, "unlit signal is out of use");
+        head.Unlit = false;
         JunctionSwitcherManager.Instance.allowed = false;
         Hold("Switching restricted");
         JunctionSwitcherManager.Instance.allowed = true;
@@ -131,12 +137,24 @@ internal static partial class Checks
         RailGraph.s_instance.reserved = shortWay;
         Hold("AI Traffic reservation");
         RailGraph.s_instance.reserved = null;
+        Check(route.Tick(safety, true, 1500).Contains("1.5 km ahead") && points.writes == 0,
+            "managed distance leaves points beyond range");
+        RailGraph.s_instance.reserved = shortWay;
+        Check(route.Tick(safety, true, 1500).Contains("Monitoring") && points.writes == 0,
+            "managed distance ignores holds beyond range");
+        RailGraph.s_instance.reserved = null;
         route.Tick(safety, true);
         Check(points.writes == 1 && points.selectedBranch == 1 && route.NextPoints == 2000,
             "align 2 km away on first tick after release");
         approach.span = 100;
         route.Tick(safety, true);
         Check(points.writes == 1, "no redundant writes");
+        var planned = points.outBranches[1];
+        points.outBranches[1] = new Junction.Branch(goal, true);
+        try { route.Tick(safety, true); throw new Exception("Changed layout accepted"); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("layout"))
+        { Check(points.writes == 1, "layout change stops control"); }
+        points.outBranches[1] = planned;
         points.selectedBranch = 0;
         bogie.track = shortWay;
         bogie.Span = 95;

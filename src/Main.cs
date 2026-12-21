@@ -21,6 +21,12 @@ namespace DadsRouteManager
         private static JobLeg leg;
         private static RailTrack selectedRail;
         private static TrainCar jobLoco;
+        // Managed distance choices. Max follows the route to the first hold or required change.
+        // 1.5 km matches the radius within which DV Signals keeps aspects current.
+        internal const double DefaultRange = 1500;
+        internal static readonly double[] RangeChoices = { 500, 1000, 1500, 2000, double.PositiveInfinity };
+        internal static double ManagedRange { get; private set; } = DefaultRange;
+        internal static string RangeLabel => double.IsInfinity(ManagedRange) ? "Max" : Route.Distance(ManagedRange);
         internal static string JobId => leg?.Job.ID;
         internal static bool Pending => pending;
         internal static Route CurrentRoute => route;
@@ -57,6 +63,7 @@ namespace DadsRouteManager
 
         public static bool Load(UnityModManager.ModEntry entry)
         {
+            ManagedRange = Snap(Preferences.Load(entry));
             entry.OnToggle = (_, enabled) =>
             {
                 Clear("Ready");
@@ -78,6 +85,16 @@ namespace DadsRouteManager
             selectedRail = rail;
             if (leg != null) jobLoco = PlayerManager.LastLoco;
             pending = true;
+        }
+
+        private static double Snap(double range) =>
+            Array.IndexOf(RangeChoices, range) >= 0 ? range : DefaultRange;
+
+        internal static void CycleRange()
+        {
+            int index = Array.IndexOf(RangeChoices, ManagedRange);
+            ManagedRange = RangeChoices[(index + 1) % RangeChoices.Length];
+            Preferences.Save(ManagedRange);
         }
 
         internal static void ToggleSwitching()
@@ -115,6 +132,7 @@ namespace DadsRouteManager
                 if (GUILayout.Button(armed ? "Pause switching" : "Enable progressive switching")) ToggleSwitching();
                 if (GUILayout.Button("Clear route")) Clear("Route cleared");
             }
+            if (GUILayout.Button("Managed distance: " + RangeLabel)) CycleRange();
             GUILayout.Label(status);
             if (route != null) GUILayout.Label(route.Guidance);
         }
@@ -160,7 +178,7 @@ namespace DadsRouteManager
                     return;
                 }
                 if (protection == null || !protection.IsCurrent()) protection = new Protection();
-                status = route.Tick(protection, armed && Time.timeScale > 0);
+                status = route.Tick(protection, armed && Time.timeScale > 0, ManagedRange);
                 RailGuide.Refresh(route, entry);
                 WorldMapGuide.Refresh(route, entry);
                 if (route.Arrived && leg == null) Clear(status);
@@ -188,6 +206,11 @@ namespace DadsRouteManager
         private int cursor;
         private readonly double[] metresFromEntry;
         private readonly int[] nextJunction;
+        // Fixed by the plan, so each half-second check reads them without allocating.
+        private readonly double[] lengths;
+        private readonly Junction[] junctions;
+        private readonly byte[] required;
+        private readonly Junction.Branch[] diverging;
         private double currentSpan;
         internal double MetresToEntry { get; private set; }
         internal double? NextPoints { get; private set; }
@@ -217,24 +240,33 @@ namespace DadsRouteManager
                 ?? throw new InvalidOperationException("No through route in this direction");
             metresFromEntry = new double[Count];
             nextJunction = new int[Count];
+            lengths = new double[Count];
+            junctions = new Junction[Count];
+            required = new byte[Count];
+            diverging = new Junction.Branch[Count];
             nextJunction[Count - 1] = -1;
+            lengths[Count - 1] = Length(steps[Count - 1].Track);
             for (int i = Count - 2; i >= 0; i--)
             {
                 var step = steps[i];
-                metresFromEntry[i] = metresFromEntry[i + 1] + Length(step.Track);
+                lengths[i] = Length(step.Track);
+                metresFromEntry[i] = metresFromEntry[i + 1] + lengths[i];
                 var junction = step.Forward ? step.Track.outJunction : step.Track.inJunction;
                 nextJunction[i] = junction != null ? i : nextJunction[i + 1];
+                if (junction == null) continue;
+                junctions[i] = junction;
+                required[i] = RequiredBranch(junction, step, steps[i + 1], out diverging[i]);
             }
             UpdateGuidance(currentSpan);
         }
 
-        private static string Distance(double metres) => metres < 1000 ? $"{metres:F0} m" : $"{metres / 1000:F1} km";
+        internal static string Distance(double metres) => metres < 1000 ? $"{metres:F0} m" : $"{metres / 1000:F1} km";
 
         private void UpdateGuidance(double span)
         {
             currentSpan = span;
             var step = steps[cursor];
-            double travelled = step.Forward ? span : Length(step.Track) - span;
+            double travelled = step.Forward ? span : lengths[cursor] - span;
             MetresToEntry = Arrived ? 0 : Math.Max(0, metresFromEntry[cursor] - travelled);
             int junction = nextJunction[cursor];
             NextPoints = junction < 0 ? (double?)null : Math.Max(0, MetresToEntry - metresFromEntry[junction + 1]);
@@ -249,7 +281,7 @@ namespace DadsRouteManager
             for (int i = cursor; i < Count - 1 && range > 0; i++)
             {
                 var step = steps[i];
-                double length = Length(step.Track);
+                double length = lengths[i];
                 double from = i == cursor ? currentSpan : step.Forward ? 0 : length;
                 double take = Math.Min(range, step.Forward ? length - from : from);
                 if (take <= 0) continue;
@@ -294,14 +326,39 @@ namespace DadsRouteManager
             }
         }
 
-        private static byte RequiredBranch(Junction junction, Step<RailTrack> from, Step<RailTrack> to)
+        private static byte RequiredBranch(Junction junction, Step<RailTrack> from, Step<RailTrack> to,
+            out Junction.Branch diverging)
         {
             var arrival = new Junction.Branch(from.Track, !from.Forward);
             var departure = new Junction.Branch(to.Track, to.Forward);
-            var diverging = junction.HasInBranch(arrival) ? departure : arrival;
-            int index = junction.outBranches.FindIndex(branch => branch != null && branch.EqualsFields(diverging));
+            var side = junction.HasInBranch(arrival) ? departure : arrival;
+            diverging = side;
+            int index = junction.outBranches.FindIndex(branch => branch != null && branch.EqualsFields(side));
             if (index < 0 || index > byte.MaxValue) throw new InvalidOperationException("Branch unavailable");
             return (byte)index;
+        }
+
+        private static bool Leads(Junction.Branch branch, Step<RailTrack> next) =>
+            branch != null && branch.first == next.Forward && branch.track == next.Track;
+
+        // Same connection test as GetAllOut/InBranches, read from the fields so that
+        // walking a long route allocates no branch lists.
+        private static bool Connects(Step<RailTrack> step, Step<RailTrack> next)
+        {
+            var track = step.Track;
+            if (step.Forward ? !track.outIsConnected : !track.inIsConnected) return false;
+            var junction = step.Forward ? track.outJunction : track.inJunction;
+            if (junction == null) return Leads(step.Forward ? track.outBranch : track.inBranch, next);
+            bool first = !step.Forward;
+            var entry = junction.inBranch;
+            bool fromEntry = entry != null && entry.first == first && entry.track == track;
+            foreach (var branch in junction.outBranches)
+            {
+                if (fromEntry ? Leads(branch, next) :
+                    branch != null && branch.first == first && branch.track == track && Leads(entry, next))
+                    return true;
+            }
+            return false;
         }
 
         private void SampleCars(Step<RailTrack> current, double span)
@@ -321,7 +378,7 @@ namespace DadsRouteManager
             }
         }
 
-        internal string Tick(Protection protection, bool write)
+        internal string Tick(Protection protection, bool write, double range = double.PositiveInfinity)
         {
             var current = Position(out double span);
             while (cursor < steps.Count && !steps[cursor].Equals(current)) cursor++;
@@ -336,13 +393,19 @@ namespace DadsRouteManager
             // until those points are set. Keep aligning clear points up to the next
             // signal on the route, then report the stop if it is still shown.
             string stop = null;
+            bool limited = false;
             area.Clear();
             inspected.Clear();
             for (int i = cursor; i < steps.Count - 1; i++)
             {
+                if (distance >= range)
+                {
+                    limited = true;
+                    break;
+                }
                 var step = steps[i];
                 var next = steps[i + 1];
-                double length = Length(step.Track);
+                double length = lengths[i];
                 double origin = i == cursor ? span : step.Forward ? 0 : length;
                 string signal = protection.CheckSignal(step, origin);
                 if (signal != null)
@@ -352,14 +415,24 @@ namespace DadsRouteManager
                 }
                 distance += step.Forward ? length - origin : origin;
                 area.Add(step.Track);
-                if (!Exits(step).Contains(next)) throw new InvalidOperationException("Track layout changed");
-                area.Add(next.Track);
                 var junction = step.Forward ? step.Track.outJunction : step.Track.inJunction;
+                if (junction != junctions[i] || !Connects(step, next))
+                    throw new InvalidOperationException("Track layout changed");
+                // Points beyond the managed distance, and the tracks past them, wait for a later check.
+                if (junction != null && distance > range)
+                {
+                    limited = true;
+                    break;
+                }
+                area.Add(next.Track);
                 if (junction == null) continue;
                 if (!inspected.Add(junction)) return "Waiting for first traversal of repeated junction";
-                byte branch = RequiredBranch(junction, step, next);
+                byte branch = required[i];
+                var outs = junction.outBranches;
+                if (branch >= outs.Count || outs[branch] == null || !outs[branch].EqualsFields(diverging[i]))
+                    throw new InvalidOperationException("Track layout changed");
                 area.Add(junction.inBranch.track);
-                foreach (var other in junction.outBranches) area.Add(other.track);
+                foreach (var other in outs) area.Add(other.track);
                 string reason = protection.CheckArea(junction, area, occupied);
                 if (reason != null) return $"Holding at {distance:F0} m — {reason}";
                 if (junction.selectedBranch == branch)
@@ -373,7 +446,9 @@ namespace DadsRouteManager
                 return junction.selectedBranch == branch ? $"Aligned points at {distance:F0} m" : "Switch declined";
             }
             string hold = protection.CheckArea(null, area, occupied);
-            return hold ?? stop ?? $"Monitoring towards {Destination} — section {cursor + 1}/{Count}";
+            if (hold != null || stop != null) return hold ?? stop;
+            return limited ? $"Monitoring {Distance(range)} ahead — section {cursor + 1}/{Count}"
+                : $"Monitoring towards {Destination} — section {cursor + 1}/{Count}";
         }
     }
 }

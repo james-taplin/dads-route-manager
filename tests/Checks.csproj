@@ -5,6 +5,6 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/*.cs" Exclude="../src/RailGuide.cs;../src/WorldMapGuide.cs" />
+    <Compile Include="../src/*.cs" Exclude="../src/RailGuide.cs;../src/WorldMapGuide.cs;../src/Preferences.cs" />
   </ItemGroup>
 </Project>

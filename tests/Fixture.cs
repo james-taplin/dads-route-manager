@@ -48,6 +48,8 @@ public class RailTrack : DV.Logic.Job.Track
     public Junction inJunction, outJunction;
     public List<Junction.Branch> input = new List<Junction.Branch>();
     public List<Junction.Branch> output = new List<Junction.Branch>();
+    public Junction.Branch inBranch => input.Count > 0 ? input[0] : null;
+    public Junction.Branch outBranch => output.Count > 0 ? output[0] : null;
     public bool outIsConnected => output.Count > 0;
     public bool inIsConnected => input.Count > 0;
     public List<Junction.Branch> GetAllOutBranches() => output;
@@ -139,7 +141,9 @@ namespace Signals.Game
 {
     public class Singleton { internal static SignalManager _instance = new SignalManager(); }
     public class SignalManager : Singleton { public List<Head> AllControllers = new List<Head>(); }
-    public class Head
+    // DV Signals 1.1.3 declares Signal.CurrentAspect as the IAspect interface.
+    public interface IAspect { bool DisallowPassing { get; } }
+    public class Head : IAspect
     {
         public bool Exists => true;
         public Head PlacementInfo => this;
@@ -147,9 +151,11 @@ namespace Signals.Game
         public int Direction = 1;
         public double Span = 20;
         public Head[] Signals => new[] { this };
-        public Head CurrentAspect => this;
-        public bool DisallowPassing;
+        public IAspect CurrentAspect => Unlit ? null : this;
+        public bool Unlit;
+        public bool DisallowPassing { get; set; }
     }
+    public static class MultiplayerIntegration { public static bool IsMpRunning { get; set; } }
     namespace Railway
     {
         public static class TrackReserver

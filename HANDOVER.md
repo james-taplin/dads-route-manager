@@ -1,4 +1,33 @@
-# Yet Another Route Setter 0.4.3
+# Yet Another Route Setter 0.4.4
+
+James reported a heavy performance cost and a GC every second or two while a route was managed. It began when 0.4.2 removed the 800 m limit. Player.log showed no YARS warnings and no probes were installed. The cause was found in the source. Each half-second check walked the whole route, and every step allocated:
+- branch lists from GetAllOut/InBranches
+- a Unity track name string
+- an iterator
+- two Junction.Branch objects and a closure per junction
+- reflection lookups, argument arrays and boxed results for every AI Traffic, CTC and DV Signals check
+
+Plan-fixed data is now precomputed:
+- lengths
+- junctions
+- required branches
+- diverging branches
+
+Connections are checked from the RailTrack and Junction fields, matching GetAllNextPotentialBranches. Protection binds typed delegates once, falling back to reflection when a signature does not match, including the DV Signals out parameter and the IAspect interface getter. CheckArea uses typed loops. The radio summary is rebuilt only when the half-second update changes its strings. The world map keeps the scene MapMarkersControllers from one scan and rescans every 30 s, not every 2 s, while the map is stowed.
+
+A modelled 20 km route with 100 aligned junctions and all three protections fell from 315,561 to 839 bytes and from about 703 to 137 µs per tick on .NET Framework, which is not Unity Mono. Unity's name marshalling and GetComponent were not modelled, so the in-game saving may be larger.
+
+The new managed distance setting offers 500 m, 1 km, 1.5 km, 2 km or Max (the 0.4.2 behaviour). James chose 1.5 km as the default, matching the radius within which DV Signals updates controllers. It is set from the radio menu, Controls or UMM and saved in UMM Settings.xml. Points beyond the distance, and tracks past them, are neither changed nor checked for holds.
+
+An unlit DV Signals head no longer counts as a stop. DV Signals 1.1.3 leaves a signal without an aspect when switched off, never updated (it only updates controllers within 1.5 km of the camera, so distant signals can also show stale aspects), with a broken buffer stop, or when no aspect applies. James confirmed unlit means out of use. Holds re-evaluate from scratch every half second, so clearing traffic or a reservation resumes switching on the next check. A train stopped within 10 m of required points still needs them set by hand.
+
+DV Signals reservations no longer hold in single player, at James's request. In 1.1.3 they are made only by players, through the radio reserver, signal buttons and console commands. In a running multiplayer session (MultiplayerIntegration.IsMpRunning) they still hold, because reservations carry no player identity. The radio home screen now reads "Yet Another" on the title line, "Routes and jobs" in the body and "Route Setter" as the action. Other menus keep the two-line title.
+
+Every setting is available on the radio. Managed distance is on the main menu and in Controls. The map and rail line toggles are in Controls while a route is active and last for the session. UMM offers manual track entry, start, pause, clear and managed distance.
+
+79 offline checks passed. The SM roads radio fixture now uses a real junction because a plain track has one outBranch. Not installed, gameplay unverified. Confirm the GC rate with DVPerfProbe on a long route at Max. Confirm that open delegates to the IAspect interface getter bind under Unity Mono; red signals must still hold. Check the map overlay appears within 30 s of taking out a newly spawned map.
+
+## 0.4.3
 
 Installed for James to test (DLL and Info.json only; 0.4.2 backed up outside the repo). In game, trailing points were not set and kept a red approach aspect. Decompiled DV Signals 1.1.3: each trailing branch has its own signal, and that signal is red whenever the points aren't set for its branch (MatchingBranchAspect). Route signals also go red when points further on aren't set (Signal.cs MatchingPath). Route.Tick returned on any red before reaching the points, which deadlocked both trailing and facing points. Now a red signal no longer stops alignment. The mod keeps setting clear points up to the next signal on the route, then reports the stop if it remains. Occupancy, reservations, locks and the switching-allowed checks all still hold. A standing train (under 0.5 m/s) may change points 10 m ahead instead of 35 m, because the branch signals sit close to the frog. 69 offline checks passed. Gameplay unverified: check trailing approaches with DV Signals, a red caused by real traffic ahead, and stopping close to points.
 
