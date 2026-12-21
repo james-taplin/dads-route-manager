@@ -88,7 +88,8 @@ public class TrainCar
     public Bogie[] Bogies = { new Bogie() };
     public Bogie RearBogie => Bogies[0];
     public Bogie FrontBogie => Bogies[Bogies.Length - 1];
-    public float GetForwardSpeed() => 0;
+    public float speed;
+    public float GetForwardSpeed() => speed;
 }
 public class Bogie
 {

@@ -5,7 +5,7 @@
     <RootNamespace>DadsRouteManager</RootNamespace>
     <Product>Yet Another Route Setter</Product>
     <Authors>James</Authors>
-    <Version>0.4.2</Version>
+    <Version>0.4.3</Version>
     <LangVersion>latest</LangVersion>
     <GamePath Condition="'$(GamePath)' == ''">B:\SteamLibrary\steamapps\common\Derail Valley</GamePath>
     <Managed>$(GamePath)\DerailValley_Data\Managed</Managed>

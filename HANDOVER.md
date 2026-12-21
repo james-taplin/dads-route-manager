@@ -1,4 +1,9 @@
-# Yet Another Route Setter 0.4.2
+# Yet Another Route Setter 0.4.3
+
+Installed for James to test (DLL and Info.json only; 0.4.2 backed up outside the repo). In game, trailing points were not set and kept a red approach aspect. Decompiled DV Signals 1.1.3: each trailing branch has its own signal, and that signal is red whenever the points aren't set for its branch (MatchingBranchAspect). Route signals also go red when points further on aren't set (Signal.cs MatchingPath). Route.Tick returned on any red before reaching the points, which deadlocked both trailing and facing points. Now a red signal no longer stops alignment. The mod keeps setting clear points up to the next signal on the route, then reports the stop if it remains. Occupancy, reservations, locks and the switching-allowed checks all still hold. A standing train (under 0.5 m/s) may change points 10 m ahead instead of 35 m, because the branch signals sit close to the frog. 69 offline checks passed. Gameplay unverified: check trailing approaches with DV Signals, a red caused by real traffic ahead, and stopping close to points.
+
+## 0.4.2
+
 
 The radio title uses two lines. New manual and job routes start armed. Pause persists across job legs. The 800 m cutoff is removed. Each half-second check follows the route until a hold, repeated junction, first required change or destination. The 35 m margin and protections remain. James should check title fit, distant release behind traffic and performance on long routes. No installation or gameplay testing.
 

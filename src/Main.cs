@@ -177,6 +177,8 @@ namespace DadsRouteManager
     internal sealed class Route
     {
         private const double Margin = 35;
+        // A train standing at a DV Signals branch signal is usually close to its points.
+        private const double StandingMargin = 10;
         private readonly TrainCar loco;
         private readonly bool reverse;
         private readonly List<Step<RailTrack>> steps;
@@ -329,6 +331,11 @@ namespace DadsRouteManager
             if ((reverse ? -1 : 1) * loco.GetForwardSpeed() < -0.2f) return "Holding — moving away from route";
             SampleCars(current, span);
             double distance = 0;
+            bool standing = Math.Abs(loco.GetForwardSpeed()) < 0.5f;
+            // DV Signals shows red at a trailing branch, or before points further on,
+            // until those points are set. Keep aligning clear points up to the next
+            // signal on the route, then report the stop if it is still shown.
+            string stop = null;
             area.Clear();
             inspected.Clear();
             for (int i = cursor; i < steps.Count - 1; i++)
@@ -337,8 +344,12 @@ namespace DadsRouteManager
                 var next = steps[i + 1];
                 double length = Length(step.Track);
                 double origin = i == cursor ? span : step.Forward ? 0 : length;
-                string stop = protection.CheckSignal(step, origin);
-                if (stop != null) return stop;
+                string signal = protection.CheckSignal(step, origin);
+                if (signal != null)
+                {
+                    if (stop != null) return stop;
+                    stop = signal;
+                }
                 distance += step.Forward ? length - origin : origin;
                 area.Add(step.Track);
                 if (!Exits(step).Contains(next)) throw new InvalidOperationException("Track layout changed");
@@ -356,13 +367,13 @@ namespace DadsRouteManager
                     area.Clear();
                     continue;
                 }
-                if (distance < Margin) return "Holding — too close to change points";
-                if (!write) return $"Points need alignment at {distance:F0} m";
+                if (distance < (standing ? StandingMargin : Margin)) return stop ?? "Holding — too close to change points";
+                if (!write) return $"Points need alignment at {distance:F0} m" + (stop == null ? "" : " — " + stop);
                 junction.Switch(Junction.SwitchMode.REGULAR, branch);
                 return junction.selectedBranch == branch ? $"Aligned points at {distance:F0} m" : "Switch declined";
             }
             string hold = protection.CheckArea(null, area, occupied);
-            return hold ?? $"Monitoring towards {Destination} — section {cursor + 1}/{Count}";
+            return hold ?? stop ?? $"Monitoring towards {Destination} — section {cursor + 1}/{Count}";
         }
     }
 }

@@ -95,13 +95,27 @@ internal static partial class Checks
         Hold("DV Signals reservation");
         TrackReserver.reserved = null;
         head.DisallowPassing = true;
-        Hold("DV Signals stop");
+        string signalled = route.Tick(safety, true);
+        Check(points.writes == 1 && points.selectedBranch == 1 && signalled.Contains("Aligned"),
+            "red signal still lets clear points be set");
+        Check(route.Tick(safety, true).Contains("DV Signals stop") && points.writes == 1,
+            "red remaining after alignment holds");
         head.DisallowPassing = false;
+        points.selectedBranch = 0;
+        points.writes = 0;
         JunctionSwitcherManager.Instance.allowed = false;
         Hold("Switching restricted");
         JunctionSwitcherManager.Instance.allowed = true;
-        bogie.Span = 85;
+        bogie.Span = 95;
         Hold("too close");
+        bogie.Span = 85;
+        route.Tick(safety, true);
+        Check(points.writes == 1, "standing train sets points 15 m ahead");
+        points.selectedBranch = 0;
+        points.writes = 0;
+        DV.PlayerManager.LastLoco.speed = 5;
+        Hold("too close");
+        DV.PlayerManager.LastLoco.speed = 0;
         bogie.Span = 0;
         var npc = new TrainCar();
         npc.Bogies[0].track = longWay;
