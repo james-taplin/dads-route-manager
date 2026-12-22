@@ -1,6 +1,6 @@
 # Yet Another Route Setter 0.5.0
 
-Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Not pushed, packaged, installed or published. 0.4.4 is the installed version: the DLL in Mods matches its build, and Player.log shows it running.
+Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Installed on 22 December 2026 for James to test (DLL and Info.json only, hashes match the build; gameplay unverified). 0.4.4 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.4.4-backup`. Not pushed, packaged or published.
 
 ## Source layout
 
