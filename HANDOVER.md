@@ -1,6 +1,6 @@
 # Yet Another Route Setter 0.5.0
 
-Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Installed on 22 December 2026 for James to test (DLL and Info.json only, hashes match the build; gameplay unverified). 0.4.4 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.4.4-backup`. Not pushed, packaged or published.
+Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Installed on 22 December 2026 for James to test (DLL and Info.json only, hashes match the build). James drove a full session at Max the same evening and found it much better than before; see "In-game measurements". 0.4.4 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.4.4-backup`. Not pushed, packaged or published.
 
 ## Source layout
 
@@ -24,7 +24,7 @@ Refactor and performance pass on the local branch `performance-refactor`, asked 
 
 ## Measurements
 
-Medians on the game's own Mono runtime with the real DV, DV Signals 1.1.3 and AI Traffic 0.3.0 code, 2,479 tracks, 708 junctions, 1,560 signals and 500 cars, on an i7-13700HX. Calls into the Unity engine were stubbed, so rendering and engine costs are not included. This was not measured in game.
+Medians on the game's own Mono runtime with the real DV, DV Signals 1.1.3 and AI Traffic 0.3.0 code, 2,479 tracks, 708 junctions, 1,560 signals and 500 cars, on an i7-13700HX. Calls into the Unity engine were stubbed, so rendering and engine costs are not included. Harmony patches were not applied either, so the AI Traffic hook described under "In-game measurements" is missing from both columns.
 
 | | 0.4.4 | 0.5.0 |
 |---|---|---|
@@ -37,6 +37,19 @@ Medians on the game's own Mono runtime with the real DV, DV Signals 1.1.3 and AI
 | First route of a session | 47 ms | 21 ms, mostly one-off compilation |
 
 While the map is stowed, looking for it allocates a few dozen bytes per check.
+
+## In-game measurements
+
+James's session of 22 December 2026, 22:38 to 23:38, managed distance Max, DV Memory Optimiser 0.3.0 with DVPerfProbe in mode 1. 178 windows of 20 seconds, 143 of them with a route active. One run on one PC, with about 2,490 methods hooked by the profiler.
+
+- The average frame was 33.05 ms, nearly all main-thread work. YARS took about 0.023 ms of it, including what other mods add to its calls (0.07%).
+- A typical check takes about 0.3 ms: about 0.03 ms in YARS, and about 0.28 ms in AI Traffic's postfix on `JunctionSwitcherManager.IsSwitchingAllowed`. The postfix scans for trains near the points and costs about 65 µs for each set of points checked. 0.4.4 made the same call. The longest check was about 1 ms.
+- Starting the first route took 23 ms once. Later plans took 2 to 5 ms.
+- Median main-thread work was 31.7 ms with a route and 34.5 ms without. Location explains the difference, but it shows no route cost large enough to see.
+- YARS was among the three heaviest methods in one of about 2,740 logged frames of 50 ms or more.
+- The line renderers' drawing cost is not measured separately.
+
+Left as it is on purpose. Skipping `IsSwitchingAllowed` for points that are already set would remove most of what is left, but the look-ahead could then pass points an AI train is standing on, for about 0.02 ms a frame.
 
 ## Evidence
 
@@ -55,7 +68,7 @@ While the map is stowed, looking for it allocates a few dozen bytes per check.
 
 ## To check in game
 
-- Frame times and GC at 5 km and Max on a long route. `Mods\DVMemoryOptimiser\Performance.txt` is one source.
+- The same on a slow PC. Only James's PC has been measured.
 - The map line appears when the map is taken out, follows the paper and shortens behind the train.
 - The rail line sits on the rails and stays there when the world origin shifts.
 - NPC traffic, DV Signals reds and AI Traffic reservations still hold, and release within half a second.
