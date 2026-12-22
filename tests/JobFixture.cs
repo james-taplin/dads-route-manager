@@ -29,7 +29,12 @@ namespace DV.Logic.Job
         public TaskType type;
         public List<Task> nestedTasks;
         public Track destinationTrack;
-        public Task GetTaskData() => this;
+        public static int Reads;
+        public Task GetTaskData()
+        {
+            Reads++;
+            return this;
+        }
     }
     public class Job
     {

@@ -6,9 +6,9 @@ A Comms Radio route planner for manually driven trains in Derail Valley. Select 
 
 Download [YetAnotherRouteSetter-0.4.1.zip](https://github.com/james-taplin/dads-route-manager/releases/download/YetAnotherRouteSetter-v0.4.1/YetAnotherRouteSetter-0.4.1.zip) and install it with Unity Mod Manager. When upgrading, remove the previous version first. Both versions use the same internal mod ID for HUD compatibility.
 
-In 0.4.1, preview a route and choose **Controls → Enable switching**. The instructions below cover 0.4.2.
+In 0.4.1, preview a route and choose **Controls → Enable switching**. The instructions below cover 0.5.0, which is not released yet.
 
-## Using the radio and map in 0.4.2
+## Using the radio and map in 0.5.0
 
 For layouts such as Double Track 2.2.0, the radio lists separate tracks sharing a destination ID with their lengths and selection numbers. The route overlay uses the geographic world map. Double Track handles its own schematic route and station booklets.
 
@@ -21,7 +21,7 @@ Requires Unity Mod Manager and CommsRadioAPI 1.0.3. Dad's Route HUD is optional.
 3. Choose **Start forward** or **Start rearward** from the last locomotive. Switching starts immediately.
 4. Under **Controls**, use **Pause switching** or **Clear route** to stop automatic point changes. Leaving the radio menu keeps switching active.
 
-Every half second the mod checks the route ahead up to the managed distance. Choose 500 m, 1 km, 1.5 km, 2 km or Max from the radio menu, **Controls** or the UMM settings. The default is 1.5 km, the range within which DV Signals keeps signal aspects current. Max follows the route to the first hold or required change. The choice is saved. It changes at most one junction per check. With Max, once traffic clears and all protections permit, the next required points can change even kilometres away. Points less than 35 m ahead cannot be changed automatically.
+Every half second the mod checks the route ahead up to the managed distance. Choose 500 m, 1 km, 1.5 km, 2 km, 5 km or Max from the radio menu, **Controls** or the UMM settings. The default is 1.5 km, the range within which DV Signals keeps signal aspects current. Max follows the route to the first hold or required change. Longer distances add very little work, so 5 km and Max are meant to suit slower PCs too. The choice is saved. It changes at most one junction per check. With Max, once traffic clears and all protections permit, the next required points can change even kilometres away. Points less than 35 m ahead cannot be changed automatically.
 
 The radio shows distances to the destination track entrance and next points. Select **Controls → Show route line** to see up to 500 metres of the planned path in cyan. It follows the intended route even when signals or traffic hold switching.
 

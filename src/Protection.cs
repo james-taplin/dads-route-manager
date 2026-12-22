@@ -1,277 +1,211 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityModManagerNet;
 
 namespace DadsRouteManager
 {
-    // Optional integrations read existing instances only. Missing data from an active
-    // mod stops the update before the only switch write in the controller.
-    // Members are bound to delegates once per Protection, so the half-second checks
-    // along a long route make no reflection lookups, argument arrays or boxed results.
+    // A DV Signals post facing the train, and how far along its section it stands.
+    internal struct Mast
+    {
+        internal double At;
+        internal object[] Heads;
+    }
+
+    // What the optional traffic and signalling mods say about the route. Only instances they
+    // already have are read. Anything missing from an active mod throws, which ends the route
+    // before any more points change.
     internal sealed class Protection
     {
         private delegate bool Reservation<T>(RailTrack track, out T by);
 
-        private readonly List<Func<RailTrack, string>> readers = new List<Func<RailTrack, string>>();
-        private readonly List<Func<Junction, string>> locks = new List<Func<Junction, string>>();
-        private readonly Dictionary<RailTrack, List<(bool forward, double span, object head, Func<object, bool> stops)>> signals
-            = new Dictionary<RailTrack, List<(bool, double, object, Func<object, bool>)>>();
-        private readonly List<Func<bool>> valid = new List<Func<bool>>();
+        private readonly List<Func<bool>> unchanged = new List<Func<bool>>();
+        private readonly Func<RailTrack, bool> aiReserved;
+        private readonly Func<Junction, bool> aiLocked;
+        private readonly Func<RailTrack, int> ctcIndex;
+        private readonly Func<int, string, bool> ctcReserved;
+        private readonly Func<int, string, bool, bool> ctcTraffic;
+        private readonly Func<Junction, string, bool> ctcLocked;
+        private Func<RailTrack, bool> signalReserved;
+        private Func<object, bool> stops;
 
-        internal static UnityModManager.ModEntry Active(string id)
+        internal Protection(Section[] route)
         {
-            foreach (var mod in UnityModManager.modEntries)
-                if (mod.Active && mod.Info.Id == id) return mod;
-            return null;
-        }
-
-        private static object Slot(Type type, FieldInfo field)
-        {
-            var value = field?.GetValue(null);
-            if (value == null || value is UnityEngine.Object obj && !obj)
-                throw new InvalidOperationException(type.Name + " unavailable");
-            return value;
-        }
-
-        private static object Read(object instance, string name) => Getter(instance, name)();
-
-        private static Func<object> Getter(object instance, string name)
-        {
-            var type = instance.GetType();
-            var getter = type.GetProperty(name)?.GetGetMethod();
-            if (getter != null)
-                return (Func<object>)Delegate.CreateDelegate(typeof(Func<object>), instance, getter, false)
-                    ?? (() => getter.Invoke(instance, null));
-            var field = type.GetField(name) ?? throw new MissingMemberException(type.Name, name);
-            return () => field.GetValue(instance);
-        }
-
-        private static MethodInfo Method(object instance, string name, params Type[] parameters)
-        {
-            var type = instance.GetType();
-            return (parameters.Length == 0 ? type.GetMethod(name) : type.GetMethod(name, parameters))
-                ?? throw new MissingMethodException(type.Name, name);
-        }
-
-        // Typed delegates where the signature matches, reflection otherwise.
-        private static Func<A, R> Call<A, R>(object target, MethodInfo method) =>
-            (Func<A, R>)Delegate.CreateDelegate(typeof(Func<A, R>), target, method, false)
-            ?? (a => (R)method.Invoke(target, new object[] { a }));
-
-        private static Func<A, B, R> Call<A, B, R>(object target, MethodInfo method) =>
-            (Func<A, B, R>)Delegate.CreateDelegate(typeof(Func<A, B, R>), target, method, false)
-            ?? ((a, b) => (R)method.Invoke(target, new object[] { a, b }));
-
-        private static Func<A, B, C, R> Call<A, B, C, R>(object target, MethodInfo method) =>
-            (Func<A, B, C, R>)Delegate.CreateDelegate(typeof(Func<A, B, C, R>), target, method, false)
-            ?? ((a, b, c) => (R)method.Invoke(target, new object[] { a, b, c }));
-
-        private object Observe(Type type, string name)
-        {
-            var field = type.GetField(name, BindingFlags.Static | BindingFlags.NonPublic);
-            var current = Slot(type, field);
-            valid.Add(() => ReferenceEquals(current, Slot(type, field)));
-            return current;
-        }
-
-        internal Protection()
-        {
-            readers.Add(Main.ExternalHold);
-            Bind("AITraffic", BindAI);
-            Bind("DVDispatchATC", BindCTC);
-            Bind("DVSignals", BindSignals);
-        }
-
-        private void Bind(string id, Action<Assembly> attach)
-        {
-            var mod = Active(id);
-            valid.Add(() => Active(id) == mod);
-            if (mod != null) attach(mod.Assembly);
-        }
-
-        private void BindAI(Assembly assembly)
-        {
-            var graph = Observe(assembly.GetType("AITraffic.Navigation.RailGraph", true), "s_instance");
-            var controller = Observe(assembly.GetType("AITraffic.Navigation.SwitchController", true), "_instance");
-            var reserved = Call<RailTrack, bool>(graph, Method(graph, "IsTrackReserved", typeof(RailTrack)));
-            var locked = Call<Junction, bool>(controller, Method(controller, "IsSwitchLockedByAI", typeof(Junction)));
-            readers.Add(track => reserved(track) ? "AI Traffic reservation" : null);
-            locks.Add(junction => locked(junction) ? "AI Traffic switch lock" : null);
-        }
-
-        private void BindCTC(Assembly assembly)
-        {
-            var runner = Observe(assembly.GetType("DVDispatchATC.Main", true), "_runner");
-            var graphNow = Getter(runner, "TrackGraph");
-            var managerNow = Getter(runner, "ReservationManager");
-            var monitorNow = Getter(runner, "TrafficMonitor");
-            var graph = graphNow();
-            var manager = managerNow();
-            var monitor = monitorNow();
-            var index = Call<RailTrack, int>(graph, Method(graph, "GetTrackIndex", typeof(RailTrack)));
-            var reserved = Call<int, string, bool>(manager, Method(manager, "IsTrackReservedByOther"));
-            var locked = Call<Junction, string, bool>(manager, Method(manager, "IsJunctionReservedByOther"));
-            var occupied = Call<int, string, bool, bool>(monitor, Method(monitor, "IsTrackOccupiedByTraffic"));
-            valid.Add(() => graphNow() == graph && managerNow() == manager && monitorNow() == monitor);
-            readers.Add(track =>
+            for (int i = 0; i < route.Length; i++) route[i].Masts = null;
+            if (Active("AITraffic") is Assembly ai)
             {
-                int id = index(track);
-                if (id < 0) return "CTC track unavailable";
-                if (reserved(id, "PLAYER")) return "CTC reservation";
-                return occupied(id, "PLAYER", false) ? "CTC traffic" : null;
-            });
-            locks.Add(junction => locked(junction, "PLAYER") ? "CTC junction reservation" : null);
-        }
-
-        private void BindSignals(Assembly assembly)
-        {
-            var type = assembly.GetType("Signals.Game.SignalManager", true);
-            var manager = Observe(type.BaseType, "_instance");
-            var controllers = Getter(manager, "AllControllers");
-            var catalogue = (IList)controllers();
-            int count = catalogue.Count;
-            if (count == 0) throw new InvalidOperationException("DV Signals loading");
-            valid.Add(() => controllers() == catalogue && catalogue.Count == count);
-            var reserved = Reserved(assembly.GetType("Signals.Game.Railway.TrackReserver", true).GetMethod("IsTrackReserved"));
-            // DV Signals 1.1.3 reservations come only from players: the radio reserver, signal
-            // buttons and the console. Alone they are the driver's own, so they do not hold.
-            // In a multiplayer session they record no owner, so any reservation still holds.
-            var multiplayer = Flag(assembly.GetType("Signals.Game.MultiplayerIntegration"), "IsMpRunning");
-            readers.Add(track => multiplayer() && reserved(track) ? "DV Signals reservation (multiplayer)" : null);
-            var stops = new Dictionary<Type, Func<object, bool>>();
-            foreach (var controller in catalogue)
-            {
-                if (!(bool)Read(controller, "Exists")) continue;
-                var placement = Read(controller, "PlacementInfo");
-                if (placement == null)
-                {
-                    if (controller.GetType().Name == "BufferStopSignalController") continue;
-                    throw new InvalidOperationException("DV Signals placement unavailable");
-                }
-                var track = (RailTrack)Read(placement, "Track");
-                bool forward = Convert.ToInt32(Read(placement, "Direction")) == 1;
-                double span = Convert.ToDouble(Read(placement, "Span"));
-                if (!signals.TryGetValue(track, out var list))
-                    signals[track] = list = new List<(bool, double, object, Func<object, bool>)>();
-                foreach (var head in (IEnumerable)Read(controller, "Signals"))
-                {
-                    var headType = head.GetType();
-                    if (!stops.TryGetValue(headType, out var stop)) stops[headType] = stop = Stops(headType);
-                    list.Add((forward, span, head, stop));
-                }
+                aiReserved = Bind<Func<RailTrack, bool>>(Live(ai.GetType("AITraffic.Navigation.RailGraph", true), "s_instance"), "IsTrackReserved");
+                aiLocked = Bind<Func<Junction, bool>>(Live(ai.GetType("AITraffic.Navigation.SwitchController", true), "_instance"), "IsSwitchLockedByAI");
             }
-        }
-
-        private static Func<bool> Flag(Type type, string name)
-        {
-            var getter = type?.GetProperty(name, BindingFlags.Static | BindingFlags.Public)?.GetGetMethod();
-            if (getter == null || getter.ReturnType != typeof(bool)) return () => false;
-            return (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), getter, false)
-                ?? (() => (bool)getter.Invoke(null, null));
-        }
-
-        // TrackReserver.IsTrackReserved(RailTrack, out Signal) in DV Signals 1.1.3.
-        private static Func<RailTrack, bool> Reserved(MethodInfo method)
-        {
-            if (method == null) throw new MissingMethodException("TrackReserver", "IsTrackReserved");
-            var parameters = method.GetParameters();
-            if (parameters.Length == 2 && parameters[1].ParameterType.IsByRef)
+            if (Active("DVDispatchATC") is Assembly ctc)
             {
-                var bind = typeof(Protection).GetMethod(nameof(ReservedBy), BindingFlags.Static | BindingFlags.NonPublic)
-                    .MakeGenericMethod(parameters[1].ParameterType.GetElementType());
-                if (bind.Invoke(null, new object[] { method }) is Func<RailTrack, bool> fast) return fast;
+                var runner = Live(ctc.GetType("DVDispatchATC.Main", true), "_runner");
+                var reservations = Live(runner, "ReservationManager");
+                ctcIndex = Bind<Func<RailTrack, int>>(Live(runner, "TrackGraph"), "GetTrackIndex");
+                ctcReserved = Bind<Func<int, string, bool>>(reservations, "IsTrackReservedByOther");
+                ctcLocked = Bind<Func<Junction, string, bool>>(reservations, "IsJunctionReservedByOther");
+                ctcTraffic = Bind<Func<int, string, bool, bool>>(Live(runner, "TrafficMonitor"), "IsTrackOccupiedByTraffic");
             }
-            var args = new object[parameters.Length];
-            return track =>
-            {
-                args[0] = track;
-                for (int i = 1; i < args.Length; i++) args[i] = null;
-                return (bool)method.Invoke(null, args);
-            };
+            if (Active("DVSignals") is Assembly signals) BindSignals(signals, route);
         }
 
-        private static Func<RailTrack, bool> ReservedBy<T>(MethodInfo method)
-        {
-            var call = (Reservation<T>)Delegate.CreateDelegate(typeof(Reservation<T>), method, false);
-            if (call == null) return null;
-            return track => call(track, out _);
-        }
-
-        // Signal.CurrentAspect (IAspect) and IAspect.DisallowPassing in DV Signals 1.1.3.
-        // No aspect means out of use: switched off, never updated since load (DV Signals
-        // only updates controllers within 1.5 km of the camera) or a broken buffer stop.
-        // Only a lit aspect that disallows passing counts as a stop.
-        private static Func<object, bool> Stops(Type headType)
-        {
-            var aspect = headType.GetProperty("CurrentAspect") ?? throw new MissingMemberException(headType.Name, "CurrentAspect");
-            var disallow = aspect.PropertyType.GetProperty("DisallowPassing");
-            if (!headType.IsValueType && !aspect.PropertyType.IsValueType && disallow?.PropertyType == typeof(bool))
-            {
-                var bind = typeof(Protection).GetMethod(nameof(StopsVia), BindingFlags.Static | BindingFlags.NonPublic)
-                    .MakeGenericMethod(headType, aspect.PropertyType);
-                if (bind.Invoke(null, new object[] { aspect.GetGetMethod(), disallow.GetGetMethod() }) is Func<object, bool> fast)
-                    return fast;
-            }
-            return head =>
-            {
-                var shown = aspect.GetValue(head);
-                return shown != null && (bool)Read(shown, "DisallowPassing");
-            };
-        }
-
-        private static Func<object, bool> StopsVia<THead, TAspect>(MethodInfo aspect, MethodInfo disallow)
-            where THead : class where TAspect : class
-        {
-            var current = (Func<THead, TAspect>)Delegate.CreateDelegate(typeof(Func<THead, TAspect>), aspect, false);
-            var blocks = (Func<TAspect, bool>)Delegate.CreateDelegate(typeof(Func<TAspect, bool>), disallow, false);
-            if (current == null || blocks == null) return null;
-            return head =>
-            {
-                var shown = current((THead)head);
-                return shown != null && blocks(shown);
-            };
-        }
-
+        // False once a mod has been toggled or has replaced one of its instances.
         internal bool IsCurrent()
         {
-            foreach (var check in valid)
+            foreach (var check in unchanged)
                 if (!check()) return false;
             return true;
         }
 
-        internal string CheckSignal(Step<RailTrack> step, double span)
+        // Why a track is not free to route over, or null.
+        internal string Hold(RailTrack track)
         {
-            if (!signals.TryGetValue(step.Track, out var heads)) return null;
-            foreach (var signal in heads)
+            if (track == null) return "Track unavailable";
+            string restriction = Main.Restriction(track);
+            if (restriction != null) return restriction;
+            if (aiReserved != null && aiReserved(track)) return "AI Traffic reservation";
+            if (ctcIndex != null)
             {
-                if (signal.forward != step.Forward || (step.Forward ? signal.span < span : signal.span > span)) continue;
-                if (signal.stops(signal.head)) return "DV Signals stop";
+                int index = ctcIndex(track);
+                if (index < 0) return "CTC track unavailable";
+                if (ctcReserved(index, "PLAYER")) return "CTC reservation";
+                if (ctcTraffic(index, "PLAYER", false)) return "CTC traffic";
             }
-            return null;
+            return signalReserved != null && signalReserved(track) ? "DV Signals reservation (multiplayer)" : null;
         }
 
-        internal string CheckArea(Junction junction, HashSet<RailTrack> area, HashSet<RailTrack> occupied)
+        // Why a set of points may not be changed, or null.
+        internal string Hold(Junction points)
         {
-            // Typed loops: HashSet.Overlaps and LINQ would box an enumerator per call.
-            foreach (var track in area)
-                if (occupied.Contains(track)) return "Occupied track";
-            foreach (var track in area)
-                if (track == null) return "Track unavailable";
-            string restriction = Planner.Guard(area, readers);
-            if (restriction != null) return restriction;
-            if (junction != null)
+            if (aiLocked != null && aiLocked(points)) return "AI Traffic switch lock";
+            if (ctcLocked != null && ctcLocked(points, "PLAYER")) return "CTC junction reservation";
+            var manager = JunctionSwitcherManager.Instance;
+            return manager == null || !manager.IsSwitchingAllowed(points) ? "Switching restricted" : null;
+        }
+
+        // Whether a signal from this far along the section shows a stop.
+        internal bool Stops(List<Mast> masts, double from)
+        {
+            foreach (var mast in masts)
             {
-                foreach (var check in locks)
-                {
-                    string reason = check(junction);
-                    if (reason != null) return reason;
-                }
-                var manager = JunctionSwitcherManager.Instance;
-                if (manager == null || !manager.IsSwitchingAllowed(junction)) return "Switching restricted";
+                if (mast.At < from) continue;
+                foreach (var head in mast.Heads)
+                    if (stops(head)) return true;
             }
-            return null;
+            return false;
+        }
+
+        private Assembly Active(string id)
+        {
+            var mod = UnityModManager.FindMod(id);
+            if (mod == null) return null;
+            bool active = mod.Active;
+            unchanged.Add(() => mod.Active == active);
+            return active ? mod.Assembly ?? throw new InvalidOperationException(id + " unavailable") : null;
+        }
+
+        private object Live(Type type, string field)
+        {
+            var slot = type.GetField(field, BindingFlags.Static | BindingFlags.NonPublic) ?? throw new MissingFieldException(type.Name, field);
+            return Live(type.Name, () => slot.GetValue(null));
+        }
+
+        private object Live(object owner, string property)
+        {
+            var getter = Property(owner.GetType(), property).GetGetMethod();
+            return Live(property, (Func<object>)Delegate.CreateDelegate(typeof(Func<object>), owner, getter));
+        }
+
+        private object Live(string name, Func<object> read)
+        {
+            var bound = read();
+            if (!Exists(bound)) throw new InvalidOperationException(name + " unavailable");
+            unchanged.Add(() => ReferenceEquals(read(), bound) && Exists(bound));
+            return bound;
+        }
+
+        private static bool Exists(object item) => item is UnityEngine.Object unity ? unity != null : item != null;
+
+        private static T Bind<T>(object target, string method) where T : Delegate => (T)Delegate.CreateDelegate(typeof(T), target, method);
+
+        private static T Bind<T>(MethodInfo method) where T : Delegate => (T)Delegate.CreateDelegate(typeof(T), method);
+
+        private static Func<T, R> Getter<T, R>(string property) => Bind<Func<T, R>>(Property(typeof(T), property).GetGetMethod());
+
+        private static PropertyInfo Property(Type type, string name) => type.GetProperty(name) ?? throw new MissingMemberException(type.Name, name);
+
+        private static FieldInfo Field(Type type, string name) => type.GetField(name) ?? throw new MissingFieldException(type.Name, name);
+
+        // DV Signals' types are only known once it is loaded, so its members are bound through a
+        // generic method made for them.
+        private void BindSignals(Assembly assembly, Section[] route)
+        {
+            var controllers = Live(Live(assembly.GetType("Signals.Game.SignalManager", true).BaseType, "_instance"), "AllControllers");
+            var controller = controllers.GetType().GetGenericArguments()[0];
+            var placement = Nullable.GetUnderlyingType(Property(controller, "PlacementInfo").PropertyType);
+            var head = Property(controller, "Signals").PropertyType.GetElementType();
+            var aspect = Property(head, "CurrentAspect").PropertyType;
+            typeof(Protection).GetMethod(nameof(FindSignals), BindingFlags.Instance | BindingFlags.NonPublic)
+                .MakeGenericMethod(controller, placement, head, aspect).Invoke(this, new[] { controllers, assembly, route });
+        }
+
+        private void FindSignals<TController, TPlacement, THead, TAspect>(List<TController> controllers, Assembly assembly, Section[] route)
+            where TPlacement : struct where THead : class where TAspect : class
+        {
+            int count = controllers.Count;
+            if (count == 0) throw new InvalidOperationException("DV Signals loading");
+            // Additions go on the end, so this also notices one signal replacing another.
+            object last = controllers[count - 1];
+            unchanged.Add(() => controllers.Count == count && ReferenceEquals(controllers[count - 1], last));
+
+            // No aspect means out of use: switched off, not yet updated (DV Signals only updates
+            // within 1.5 km of the camera) or a broken buffer stop. Only a lit stop counts.
+            var shown = Getter<THead, TAspect>("CurrentAspect");
+            var disallows = Getter<TAspect, bool>("DisallowPassing");
+            stops = head =>
+            {
+                var aspect = shown((THead)head);
+                return aspect != null && disallows(aspect);
+            };
+
+            // Reservations come only from players and record no owner. Alone they are the
+            // driver's own, so they hold the route only in a multiplayer session.
+            var multiplayer = assembly.GetType("Signals.Game.MultiplayerIntegration")?.GetProperty("IsMpRunning")?.GetGetMethod();
+            if (multiplayer != null)
+            {
+                var running = Bind<Func<bool>>(multiplayer);
+                bool shared = running();
+                unchanged.Add(() => running() == shared);
+                var reserved = Bind<Reservation<THead>>(assembly.GetType("Signals.Game.Railway.TrackReserver", true).GetMethod("IsTrackReserved"));
+                if (shared) signalReserved = track => reserved(track, out _);
+            }
+
+            var exists = Getter<TController, bool>("Exists");
+            var placement = Getter<TController, TPlacement?>("PlacementInfo");
+            var heads = Getter<TController, THead[]>("Signals");
+            FieldInfo on = Field(typeof(TPlacement), "Track"), direction = Field(typeof(TPlacement), "Direction"), span = Field(typeof(TPlacement), "Span");
+            var index = new Dictionary<Step, int>(route.Length);
+            for (int i = 0; i < route.Length; i++) index[new Step(route[i].Track, route[i].Forward)] = i;
+            foreach (var controller in controllers)
+            {
+                object placed = placement(controller);
+                if (placed == null)
+                {
+                    if (controller.GetType().Name == "BufferStopSignalController" || !exists(controller)) continue;
+                    throw new InvalidOperationException("DV Signals placement unavailable");
+                }
+                // Most signals are elsewhere. Rule those out by track before reading anything else.
+                var track = (RailTrack)on.GetValue(placed);
+                bool outward = index.TryGetValue(new Step(track, true), out int there);
+                bool back = index.TryGetValue(new Step(track, false), out int returning);
+                if (!outward && !back) continue;
+                bool forward = Convert.ToInt32(direction.GetValue(placed)) == 1;
+                if (!(forward ? outward : back) || !exists(controller)) continue;
+                ref var section = ref route[forward ? there : returning];
+                double at = (double)span.GetValue(placed);
+                if (section.Masts == null) section.Masts = new List<Mast>();
+                section.Masts.Add(new Mast { At = forward ? at : section.Length - at, Heads = heads(controller) });
+            }
         }
     }
 }

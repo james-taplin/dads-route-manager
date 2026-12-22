@@ -70,11 +70,7 @@ namespace DadsRouteManager
                 ("Route from job", Jobs),
                 ("Route to track", Stations),
                 ("Last status", () => Message(Main.Status)),
-                (RangeLabel(), () =>
-                {
-                    Main.CycleRange();
-                    return Menu(3);
-                })
+                (RangeLabel(), () => { Main.CycleRange(); return Menu(3); })
             };
             return Select(Title, choices, choice => choice.label, choice => choice.open(), Home, index);
         }
@@ -138,29 +134,7 @@ namespace DadsRouteManager
                 }, back);
         }
 
-        private static string summary, summaryDestination, summaryGuidance, summaryStatus;
-        private static int summaryFlags = -1;
-
-        // OnUpdate runs every frame while the monitor shows. Rebuild the text only when
-        // the half-second update has produced new strings.
-        private static string Summary()
-        {
-            string destination = Main.Destination;
-            string guidance = Main.CurrentRoute?.Guidance;
-            string status = Main.Status;
-            int flags = (Main.Pending ? 1 : 0) | (Main.IsArmed ? 2 : 0);
-            if (summary != null && flags == summaryFlags && ReferenceEquals(destination, summaryDestination) &&
-                ReferenceEquals(guidance, summaryGuidance) && ReferenceEquals(status, summaryStatus))
-                return summary;
-            summaryFlags = flags;
-            summaryDestination = destination;
-            summaryGuidance = guidance;
-            summaryStatus = status;
-            return summary = Main.Pending ? "Planning" :
-                (Main.IsArmed ? "Active" : "Paused") + " " + destination + "\n" + guidance + "\n" + status;
-        }
-
-        private static Radio Monitor() => new Radio(Main.JobId ?? Title, Summary(), "Controls", Controls, live: true);
+        private static Radio Monitor() => new Radio(Main.JobId ?? Title, Main.RadioText, "Controls", Controls, live: true);
 
         private static Radio Controls() => Controls(0);
 
@@ -178,21 +152,9 @@ namespace DadsRouteManager
                     return Monitor();
                 }),
                 ("Clear route", () => { Main.Clear("Route cleared"); return Home(); }),
-                (WorldMapGuide.Enabled ? "Hide map route" : "Show map route", () =>
-                {
-                    WorldMapGuide.Toggle();
-                    return Monitor();
-                }),
-                (RailGuide.Enabled ? "Hide route line" : "Show route line", () =>
-                {
-                    RailGuide.Toggle();
-                    return Monitor();
-                }),
-                (RangeLabel(), () =>
-                {
-                    Main.CycleRange();
-                    return Controls(4);
-                }),
+                (Guide.Map.Enabled ? "Hide map route" : "Show map route", () => { Guide.Map.Toggle(); return Monitor(); }),
+                (Guide.Rail.Enabled ? "Hide route line" : "Show route line", () => { Guide.Rail.Toggle(); return Monitor(); }),
+                (RangeLabel(), () => { Main.CycleRange(); return Controls(4); }),
                 ("Exit radio menu", Home)
             };
             return Select(Main.Destination, actions, choice => choice.label,
@@ -220,8 +182,7 @@ namespace DadsRouteManager
                 return state.behaviour == ButtonBehaviourType.Regular ? this : Home();
             if (!live) return this;
             if (!Main.Pending && Main.Destination == null) return Message(Main.Status);
-            if (state.lcdContent != Summary() || state.lcdTitle != (Main.JobId ?? Title)) return Monitor();
-            return this;
+            return state.lcdContent != Main.RadioText || state.lcdTitle != (Main.JobId ?? Title) ? Monitor() : this;
         }
     }
 }

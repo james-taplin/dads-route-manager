@@ -40,8 +40,6 @@ internal static partial class Checks
         RailTrackRegistryBase.RailTracks = new[] { a, b, c };
         var loco = new TrainCar();
         DV.PlayerManager.LastLoco = loco;
-        CarSpawner.Instance.AllCars.Clear();
-        CarSpawner.Instance.AllCars.Add(loco);
         loco.Bogies[0].track = a;
         loco.Bogies[0].TrackDirectionSign = 1;
         var jobs = JobsManager.Instance.currentJobs;
@@ -60,6 +58,7 @@ internal static partial class Checks
         Check(Manager.GetHudText(loco).Contains("Active  ·  B-1") &&
             Manager.GetHudText(loco).Contains("100 m to track"), "HUD active route and distance");
         Check(Manager.GetHudText(new TrainCar()) == "", "unrelated locomotive hides guidance");
+        Check(ReferenceEquals(Manager.GetHudText(loco), Manager.GetHudText(loco)), "HUD text is reused between checks");
         Press();
         Press();
         Check(!Manager.IsArmed, "radio pause");
@@ -71,13 +70,13 @@ internal static partial class Checks
         Press(InputAction.Up);
         Press(InputAction.Up);
         Press();
-        Check(!WorldMapGuide.Enabled && Manager.IsArmed, "hide map independently");
+        Check(!Guide.Map.Enabled && Manager.IsArmed, "hide map independently");
         Press();
         Press(InputAction.Up);
         Press(InputAction.Up);
         Press(InputAction.Up);
         Press();
-        Check(RailGuide.Enabled && Manager.IsArmed, "radio line toggle preserves switching");
+        Check(Guide.Rail.Enabled && Manager.IsArmed, "radio line toggle preserves switching");
         Press();
         Press(InputAction.Up);
         Press();
@@ -103,6 +102,9 @@ internal static partial class Checks
         board.state = TaskState.Done;
         Tick();
         Check(Manager.Destination == "B-1" && Manager.IsArmed, "advance to rural stop");
+        Task.Reads = 0;
+        Tick();
+        Check(Task.Reads == 0 && Manager.Destination == "B-1", "unchanged task is not walked again");
         Check(Manager.GetHudText(loco).Contains("P-1  ·  B-1"), "HUD follows passenger job");
         loco.Bogies[0].track = b;
         Tick();
@@ -190,6 +192,8 @@ internal static partial class Checks
         Press();
         Check(state.state.lcdContent == "Managed distance\n2.0 km" && Manager.ManagedRange == 2000 &&
             Preferences.Saved == 2000, "radio cycles and saves managed distance");
+        Press();
+        Check(state.state.lcdContent == "Managed distance\n5.0 km" && Manager.ManagedRange == 5000, "radio offers 5 km");
         Press();
         Check(double.IsInfinity(Manager.ManagedRange) && state.state.lcdContent.EndsWith("Max"), "managed distance reaches max");
         Press();

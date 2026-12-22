@@ -1,4 +1,68 @@
-# Yet Another Route Setter 0.4.4
+# Yet Another Route Setter 0.5.0
+
+Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Not pushed, packaged, installed or published. 0.4.4 is the installed version: the DLL in Mods matches its build, and Player.log shows it running.
+
+## Source layout
+
+- `Main.cs`: UMM entry points, the half-second check and the public members other mods read.
+- `Route.cs`: the plan and the look-ahead. The only place that changes points.
+- `Planner.cs`: shortest route over the native connections.
+- `Protection.cs`: what AI Traffic, DV Live CTC, DV Signals and `TrackRestriction` subscribers say about a track, points or signal.
+- `Guides.cs`: the rail and map lines.
+- `JobLeg.cs`, `Radio.cs`, `Preferences.cs`: job tasks, radio menus and the saved distance.
+
+## What made it cheaper
+
+- Occupancy comes from the game's own `RailTrack.BogiesOnTrack()` sets for the tracks ahead. 0.4.4 went through every bogie of every car on each check.
+- Everything the plan fixes (points, legs, wheel sets, signals facing the train) is looked up once when the route starts. A check then only reads it.
+- DV Signals is read through typed delegates, once per route. Signals elsewhere are skipped by track.
+- The planner uses a binary heap and exact-case name tests. Ignoring case was about 50 times slower on the game's runtime.
+- HUD, radio and status text is put together only when something reads it.
+- A job's task tree is read again only once one of the current leg's tasks is no longer in progress.
+- The map is found through the subscribers of `FastTravelDestination.DestinationUpdated`. 0.4.4 searched every loaded object for one every 30 seconds while the map was stowed.
+- The rail line has a vertex every 4 m, set in one call, and moves with the game's origin-shift parent. The map line has one every 30 m, not 15 m.
+
+## Measurements
+
+Medians on the game's own Mono runtime with the real DV, DV Signals 1.1.3 and AI Traffic 0.3.0 code, 2,479 tracks, 708 junctions, 1,560 signals and 500 cars, on an i7-13700HX. Calls into the Unity engine were stubbed, so rendering and engine costs are not included. This was not measured in game.
+
+| | 0.4.4 | 0.5.0 |
+|---|---|---|
+| Check at 1.5 km | 43 µs | 3 µs |
+| Check at 5 km | 58 µs | 7 µs |
+| Check at Max, 20 km route | 119 µs | 23 µs |
+| The same three with cold CPU caches | about 130, 140 and 260 µs | about 25, 35 and 80 µs |
+| Memory allocated per check | about 300 bytes, 900 on a job route | none |
+| Starting a 20 km route | 18 ms and 3.5 MB | 1.1 ms and 0.23 MB |
+| First route of a session | 47 ms | 21 ms, mostly one-off compilation |
+
+While the map is stowed, looking for it allocates a few dozen bytes per check.
+
+## Evidence
+
+- 106 offline checks passed and the Release build had no warnings.
+- 0.4.4 and 0.5.0 were run on the same 20,000 random layouts with random traffic, reservations, locks, signals, speeds and movements, on the game's runtime. All 122,175 outcomes led to the same decision, including every change of points. In 55 of them a different reason was named because two applied at once. Four faults planted on purpose were all caught. Job routes, CTC and multiplayer reservations were not part of this comparison. The offline checks cover all three.
+- Both guide lines were compared with 0.4.4 on a winding route. The rail line stayed within 4 cm and the map line within 2 m on the ground.
+- The CTC bindings were checked against the test fixture and by reading DVDispatchATC 0.5.3. The mod itself is not installed.
+
+## Behaviour that differs from 0.4.4
+
+- Any change to a set of points on the route, not only to the planned leg, stops control with "Track layout changed".
+- When several holds apply, traffic is still named first. The rest are named in the order they are found.
+- The reflection fallbacks are gone. If an update to one of the optional mods changes a member the mod reads, the route stops with the error.
+- "Abandoned" and "Derail-" track names must match in case. Double Track 2.1.1 and 2.2.0 both do.
+- A stowed or deleted train can hold its track a few frames longer, because its wheels leave the native sets slightly after the car leaves the car list.
+
+## To check in game
+
+- Frame times and GC at 5 km and Max on a long route. `Mods\DVMemoryOptimiser\Performance.txt` is one source.
+- The map line appears when the map is taken out, follows the paper and shortens behind the train.
+- The rail line sits on the rails and stays there when the world origin shifts.
+- NPC traffic, DV Signals reds and AI Traffic reservations still hold, and release within half a second.
+- A job with several legs moves on to the next one.
+- The new "5.0 km" choice reads correctly on the radio and is kept after a restart.
+
+## 0.4.4
 
 James reported a heavy performance cost and a GC every second or two while a route was managed. It began when 0.4.2 removed the 800 m limit. Player.log showed no YARS warnings and no probes were installed. The cause was found in the source. Each half-second check walked the whole route, and every step allocated:
 - branch lists from GetAllOut/InBranches
@@ -25,7 +89,7 @@ DV Signals reservations no longer hold in single player, at James's request. In 
 
 Every setting is available on the radio. Managed distance is on the main menu and in Controls. The map and rail line toggles are in Controls while a route is active and last for the session. UMM offers manual track entry, start, pause, clear and managed distance.
 
-79 offline checks passed. The SM roads radio fixture now uses a real junction because a plain track has one outBranch. Not installed, gameplay unverified. Confirm the GC rate with DVPerfProbe on a long route at Max. Confirm that open delegates to the IAspect interface getter bind under Unity Mono; red signals must still hold. Check the map overlay appears within 30 s of taking out a newly spawned map.
+79 offline checks passed. The SM roads radio fixture now uses a real junction because a plain track has one outBranch. Installed since, gameplay unverified. Confirm the GC rate with DVPerfProbe on a long route at Max. Confirm that open delegates to the IAspect interface getter bind under Unity Mono; red signals must still hold. Check the map overlay appears within 30 s of taking out a newly spawned map.
 
 ## 0.4.3
 
