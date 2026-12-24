@@ -1,0 +1,71 @@
+NAME
+Yet Another Route Setter
+
+VERSION
+0.5.0
+
+SHORT DESCRIPTION
+Pick a job or track on the Comms Radio and the points are set ahead of you as you drive. Simple, lightweight, and you still drive the train.
+
+AI DISCLOSURE
+Select "AI-Generated Content". Nexus defines it as AI having produced the majority of the code.
+
+REQUIREMENTS
+Unity Mod Manager: https://www.nexusmods.com/site/mods/21
+CommsRadioAPI 1.0.3 (off-site): https://github.com/fauxnik/dv-comms-radio-api/releases/tag/v1.0.3
+
+MAIN FILE
+YetAnotherRouteSetter-0.5.0.zip
+
+FULL DESCRIPTION (BBCode, paste everything below this line)
+------------------------------------------------------------
+[size=5][b]Yet Another Route Setter[/b][/size]
+
+Pick a job, pick a direction, drive. The points are set ahead of you as you go.
+
+If you miss the old route setting mods, this is a small, simple one for the Comms Radio. It sets the points. You drive the train and watch the signals.
+
+[size=4][b]What it does[/b][/size]
+[list]
+[*]Routes from your active jobs, including Passenger Jobs and Circle Hauls, or to any station track.
+[*]Draws your route on the world map, with an optional line along the rails.
+[*]Shows the distance to your track and to the next points on the radio.
+[*]Changes points progressively, up to a distance you choose: 500 m to 5 km, or Max.
+[*]Holds for occupied tracks and tells you why, then carries on once they clear.
+[*]Respects DV Signals, AI Traffic and DV Live CTC if you have them. None are required.
+[/list]
+
+[size=4][b]Light on your PC[/b][/size]
+In a one-hour session on my PC, set to Max, it averaged about 0.02 ms of a 33 ms frame. That is 0.07%. I have not measured slower PCs, so tell me how you get on.
+
+[size=4][b]Install[/b][/size]
+[list=1]
+[*]Install [url=https://www.nexusmods.com/site/mods/21]Unity Mod Manager[/url] for Derail Valley.
+[*]Install [url=https://github.com/fauxnik/dv-comms-radio-api/releases/tag/v1.0.3]CommsRadioAPI 1.0.3[/url].
+[*]Drop the Yet Another Route Setter zip into the Mods tab of Unity Mod Manager. Do not unpack it.
+[/list]
+
+[size=4][b]Use[/b][/size]
+[list=1]
+[*]Select Yet Another / Route Setter on the Comms Radio and open the menu.
+[*]Choose Route from job or Route to track.
+[*]Choose Start forward or Start rearward, from the last locomotive you used. Switching starts immediately.
+[*]Drive. Open Controls to pause, clear the route, or change the lines and distance.
+[/list]
+
+[size=4][b]Good to know[/b][/size]
+[list]
+[*]It is built for a locomotive leading its train. When pushing, your own wagons can hold the route.
+[*]Turntables and changes of direction are up to you.
+[*]Points closer than 35 m are left alone while you are moving.
+[*]Multiplayer and DV Live CTC support have only been checked offline, not in play.
+[*]Works with Double Track.
+[*][url=https://github.com/james-taplin/dads-route-hud]Yet Another HUD[/url] 0.6.2 or later shows your route too. It is optional.
+[/list]
+
+[size=4][b]AI use[/b][/size]
+Most of the code and documentation was written with AI coding tools, including Claude. I designed, directed and play-tested the mod. The full source is on [url=https://github.com/james-taplin/dads-route-manager]GitHub[/url], so you can see exactly what it does.
+
+Found a problem? Post here or [url=https://github.com/james-taplin/dads-route-manager/issues]open an issue[/url], and attach your Player.log.
+
+Merry Christmas, and safe driving.
