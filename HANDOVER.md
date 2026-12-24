@@ -6,7 +6,7 @@ Refactor and performance pass on the local branch `performance-refactor`, asked 
 
 James reports that the installed 0.5.0 works well and wants it on Nexus for Christmas. `dist/YetAnotherRouteSetter-0.5.0.zip` holds the exact installed DLL and Info.json (hashes compared). Zip SHA-256: `4ce2ec981f8cde0bd88490c9d23b5cbd487c8398613c5b8b15a2ba7074bf7ea1`. The 106 offline checks passed again and a clean export of the source built without warnings. The README is rewritten for 0.5.0 and the Nexus page text is in `release/NEXUS_DESCRIPTION.txt`.
 
-When this was written, 0.5.0 was not pushed or published and GitHub's latest release was 0.4.1. Publish with tag `YetAnotherRouteSetter-v0.5.0`. Nexus requires AI use to be disclosed on upload.
+Pushed to `main` and published on GitHub on 24 December 2026 with James's approval, tag `YetAnotherRouteSetter-v0.5.0`. Not yet uploaded to Nexus. Nexus requires AI use to be disclosed on upload.
 
 ## Source layout
 
