@@ -188,6 +188,7 @@ internal static partial class Checks
         Press(InputAction.Up);
         Press(InputAction.Up);
         Press(InputAction.Up);
+        Press(InputAction.Up);
         Check(state.state.lcdContent == "Managed distance\n1.5 km", "radio shows 1.5 km default");
         Press();
         Check(state.state.lcdContent == "Managed distance\n2.0 km" && Manager.ManagedRange == 2000 &&

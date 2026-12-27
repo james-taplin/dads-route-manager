@@ -63,10 +63,13 @@ internal static partial class Checks
         var route = new Route("D", false);
         Check(route.Remaining.ElementAt(1).Item1 == shortWay, "lower distance beats first branch");
         shortWay.name = "Abandoned-0";
+        Survey.Forget(); // names and lengths are read once per world
         Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "DoubleTrack exclusion");
         shortWay.name = "Derail-SM";
+        Survey.Forget();
         Check(new Route("D", false).Remaining.ElementAt(1).Item1 == longWay, "Double Track 2.2.0 derail siding");
         shortWay.name = "B";
+        Survey.Forget();
         Check(Tick(route, false).Contains("alignment") && points.writes == 0, "preview only");
         Check(route.MetresToEntry == 200 && route.NextPoints == 100, "distance ends at destination entrance");
         bool At(Route line, double toEntry, RailTrack track, double span)
@@ -177,7 +180,10 @@ internal static partial class Checks
         bogie.Span = 61;
         Check(Tick(route, false).Contains("alignment"), "own wheels behind the leading bogie do not hold");
         npc.trainset = other;
+        Check(Tick(route, false).Contains("alignment"), "nor does a vehicle left standing behind");
+        npc.speed = 3;
         Hold("Occupied track");
+        npc.speed = 0;
         npc.Bogies[0].track = null;
         bogie.Span = 0;
         Check(Tick(route, false).Contains("alignment"), "removed train releases the track");
@@ -247,11 +253,108 @@ internal static partial class Checks
         Check(Stops(loop, "RailGraph unavailable") && points.selectedBranch == 1, "missing active provider stops control");
         RailGraph.s_instance = graph;
         LongRoute();
+        SignalBlocks();
         UnityModManager.modEntries.Clear();
         points.selectedBranch = 0;
         Check(Tick(new Route("D", false), true).Contains("Aligned"), "standalone mode");
+        ReversalChecks();
         RadioChecks();
+        ChoiceChecks();
+        CollectChecks();
         Console.WriteLine(passed + " passed");
+    }
+
+    // Trailing points 700 m ahead, set for the other line, with DV Signals red because of them.
+    private static void SignalBlocks()
+    {
+        RailTrack approach = new RailTrack { name = "P", span = 400 }, line = new RailTrack { name = "Q", span = 300 },
+            other = new RailTrack { name = "R" }, single = new RailTrack { name = "U", span = 300 }, end = new RailTrack { name = "V" };
+        var points = new Junction { inBranch = new Junction.Branch(single, true), junctionData = { junctionIdLong = "S-7-GF" } };
+        points.outBranches.Add(new Junction.Branch(other, false));
+        points.outBranches.Add(new Junction.Branch(line, false));
+        approach.output.Add(new Junction.Branch(line, true));
+        line.input.Add(new Junction.Branch(approach, false));
+        line.outJunction = other.outJunction = single.inJunction = points;
+        line.output.Add(points.inBranch);
+        other.output.Add(points.inBranch);
+        single.input = points.outBranches;
+        single.output.Add(new Junction.Branch(end, true));
+        end.input.Add(new Junction.Branch(single, false));
+        RailTrackRegistryBase.RailTracks = new[] { approach, line, other, single, end };
+        Survey.Forget();
+        var signals = Singleton._instance.AllControllers;
+        var before = signals.ToArray();
+        var bogie = DV.PlayerManager.LastLoco.Bogies[0];
+        bogie.track = approach;
+        bogie.Span = 0;
+        Head Red(string name, SignalType type, RailTrack track, double span) =>
+            new Head { Name = name, Type = type, Track = track, Span = span, DisallowPassing = true };
+        Route Start(params Head[] heads)
+        {
+            signals.Clear();
+            signals.AddRange(heads);
+            points.selectedBranch = 0;
+            points.writes = 0;
+            bogie.Span = 0;
+            return new Route("V", false);
+        }
+        Head exit = Red("GF 21", SignalType.Exit, approach, 250), spacing = Red("532", SignalType.Spacing, line, 20);
+        foreach (var type in new[] { SignalType.Spacing, SignalType.Shunting })
+        {
+            spacing.Type = type;
+            var route = Start(exit, spacing);
+            Check(Tick(route, true) == "Aligned points at 700 m" && points.selectedBranch == 1, type + " signal in the block does not hide its points");
+            Check(route.Explained == "Aligned points at 700 m (points S-7-GF at 700 m, signal GF 21 red at 250 m)", "the log names them");
+            Check(Tick(route, true) == "DV Signals stop" && points.writes == 1 &&
+                route.Explained == "DV Signals stop (signal GF 21 red at 250 m, no points left to set in range)", "a red that stays is reported and named");
+        }
+        spacing.Type = SignalType.Spacing;
+        Check(Tick(Start(spacing, exit), true).Contains("Aligned"), "in whichever order they are listed");
+        Check(Tick(Start(exit, Red("533", SignalType.Spacing, approach, 350), spacing), true).Contains("Aligned"), "nor do several");
+        var held = Start(exit, spacing);
+        RailGraph.s_instance.reserved = line;
+        Check(Tick(held, true) == "Holding at 700 m — AI Traffic reservation" && points.writes == 0, "a reservation between the signals still holds");
+        Check(held.Explained.EndsWith("(points S-7-GF at 700 m, signal GF 21 red at 250 m)"), "and names the points held");
+        RailGraph.s_instance.reserved = null;
+        var parked = new TrainCar();
+        parked.Bogies[0].track = line;
+        parked.Bogies[0].Span = 100;
+        Check(Tick(held, true).Contains("Occupied track") && points.writes == 0, "and so does a train there");
+        parked.Bogies[0].track = null;
+        foreach (var type in new[] { SignalType.Mainline, SignalType.Entry, SignalType.ExitMainline, SignalType.NotSet })
+        {
+            var route = Start(exit, Red("GF 3", type, line, 20));
+            Check(Tick(route, true) == "DV Signals stop" && points.writes == 0, "a second red " + type + " signal still ends it");
+            Check(route.Explained == "DV Signals stop (signal GF 21 red at 250 m, signal GF 3 red at 420 m, points beyond it wait)", "both are named");
+        }
+        Check(Tick(Start(exit, spacing, Red("GF 3", SignalType.Mainline, line, 200)), true) == "DV Signals stop" && points.writes == 0,
+            "a main signal beyond the spacing signal does too");
+        Check(Tick(Start(exit, Red("GF 3", SignalType.Mainline, line, 200), Red("9", SignalType.Spacing, line, 100)), true) == "DV Signals stop" && points.writes == 0,
+            "even on the same track");
+        var near = Start(spacing);
+        bogie.track = line;
+        bogie.Span = 10;
+        DV.PlayerManager.LastLoco.speed = 5;
+        spacing.Span = 280;
+        bogie.Span = 270;
+        Check(Tick(near, true) == "DV Signals stop" &&
+            near.Explained == "DV Signals stop (points S-7-GF at 30 m, signal 532 red at 10 m, too close to change points)", "points too close are told apart");
+        DV.PlayerManager.LastLoco.speed = 0;
+        spacing.Span = 20;
+        bogie.track = approach;
+        bogie.Span = 0;
+        near = Start(exit, spacing);
+        near.Check(true);
+        near.Check(true);
+        GC.Collect();
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) near.Check(true);
+        Check(GC.GetAllocatedBytesForCurrentThread() == start, "checking past red signals allocates nothing");
+        signals.Clear();
+        signals.AddRange(before);
+        RailTrackRegistryBase.RailTracks = original;
+        bogie.track = original[0];
+        Survey.Forget();
     }
 
     // 60 facing and trailing points over 12 km, with every optional mod active.

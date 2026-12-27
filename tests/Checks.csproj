@@ -5,6 +5,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="compare/**" />
     <Compile Include="../src/*.cs" Exclude="../src/Guides.cs;../src/Preferences.cs" />
   </ItemGroup>
 </Project>

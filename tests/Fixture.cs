@@ -6,6 +6,13 @@ using System.Reflection;
 namespace UnityEngine
 {
     public class Object { public static bool operator !(Object obj) => obj == null; }
+    // Only the distance from a vehicle's wheels to its coupler is read, so one number will do.
+    public struct Vector3
+    {
+        public float along;
+        public static float Distance(Vector3 a, Vector3 b) => Math.Abs(a.along - b.along);
+    }
+    public class Transform { public Vector3 position; }
     public static class Time { public static float unscaledTime, timeScale = 1; }
     public static class GUILayout
     {
@@ -26,13 +33,18 @@ namespace UnityModManagerNet
         {
             public bool Active = true;
             public ModEntry Info => this;
-            public ModEntry Logger => this;
+            public ModLogger Logger = new ModLogger();
             public string Id;
             public Assembly Assembly => typeof(ModEntry).Assembly;
             public Func<ModEntry, bool, bool> OnToggle;
             public Action<ModEntry> OnGUI;
             public Action<ModEntry, float> OnUpdate;
-            public void Warning(string message) => Console.WriteLine(message);
+            public class ModLogger
+            {
+                public readonly List<string> Lines = new List<string>();
+                public void Log(string message) => Lines.Add(message);
+                public void Warning(string message) => Lines.Add("Warning: " + message);
+            }
         }
     }
 }
@@ -41,6 +53,9 @@ namespace DV { public static class PlayerManager { public static TrainCar LastLo
 public static class WorldStreamingInit { public static bool IsLoaded = true; }
 public static class AStartGameData { public static bool carsAndJobsLoadingFinished = true; }
 public class TurntableRailTrack { }
+// A track with no points has no geometry: level, straight and beside nothing.
+public struct Vector3d { public double x, y, z; }
+public struct SetPoint { public Vector3d position; }
 public static class RailTrackRegistryBase { public static RailTrack[] RailTracks; }
 public static class RailTrackExtensions
 {
@@ -58,7 +73,9 @@ public class RailTrack : DV.Logic.Job.Track
     // DV keeps this set current as wheels enter and leave a track.
     private readonly HashSet<Bogie> wheels = new HashSet<Bogie>();
     public HashSet<Bogie> BogiesOnTrack() => wheels;
-    public T GetComponent<T>() where T : class => null;
+    public TurntableRailTrack turntable;
+    public T GetComponent<T>() where T : class => turntable as T;
+    public SetPoint[] points;
     public RailTrack GetKinkedPointSet() => this;
     public DV.Logic.Job.Track LogicTrack() => this;
     public override string FullID => name;
@@ -73,6 +90,8 @@ public class Junction
         public bool first;
         public Branch(RailTrack track, bool first) { this.track = track; this.first = first; }
     }
+    public struct JunctionData { public string junctionIdLong; }
+    public JunctionData junctionData;
     public Branch inBranch;
     public List<Branch> outBranches = new List<Branch>();
     public byte selectedBranch;
@@ -87,10 +106,20 @@ public class JunctionSwitcherManager
 }
 public class TrainCar
 {
-    public object trainset = new object();
+    public Trainset trainset;
+    public int indexInTrainset;
+    public Coupler frontCoupler, rearCoupler;
+    public float InterCouplerDistance = 20;
+    public UnityEngine.Transform FrontCouplerAnchor = new UnityEngine.Transform(), RearCouplerAnchor = new UnityEngine.Transform();
     public bool derailed;
     private Bogie[] bogies;
-    public TrainCar() => Bogies = new[] { new Bogie() };
+    public TrainCar()
+    {
+        Bogies = new[] { new Bogie() };
+        frontCoupler = new Coupler { train = this };
+        rearCoupler = new Coupler { train = this };
+        trainset = new Trainset(this);
+    }
     public Bogie[] Bogies
     {
         get => bogies;
@@ -107,8 +136,42 @@ public class TrainCar
     public float speed;
     public float GetForwardSpeed() => speed;
 }
+public class Coupler
+{
+    public TrainCar train;
+    public Coupler coupledTo;
+}
+// DV replaces a train's set whenever vehicles are coupled or uncoupled.
+public class Trainset
+{
+    public static readonly List<Trainset> allSets = new List<Trainset>(); // filled by the checks that read it
+    public readonly List<TrainCar> cars;
+    public TrainCar firstCar => cars[0];
+    public TrainCar lastCar => cars[cars.Count - 1];
+    public Trainset(params TrainCar[] cars)
+    {
+        this.cars = new List<TrainCar>(cars);
+        for (int i = 0; i < cars.Length; i++)
+        {
+            cars[i].trainset = this;
+            cars[i].indexInTrainset = i;
+        }
+    }
+    // Front of the first vehicle leading, each vehicle facing the same way.
+    public static Trainset Couple(params TrainCar[] cars)
+    {
+        foreach (var car in cars) car.frontCoupler.coupledTo = car.rearCoupler.coupledTo = null;
+        for (int i = 1; i < cars.Length; i++)
+        {
+            cars[i].frontCoupler.coupledTo = cars[i - 1].rearCoupler;
+            cars[i - 1].rearCoupler.coupledTo = cars[i].frontCoupler;
+        }
+        return new Trainset(cars);
+    }
+}
 public class Bogie
 {
+    public readonly UnityEngine.Transform transform = new UnityEngine.Transform();
     private RailTrack on;
     public RailTrack track
     {
@@ -165,8 +228,11 @@ namespace Signals.Game
     public struct SignalPlacementInfo { public RailTrack Track; public TrackDirection Direction; public double Span; }
     // DV Signals 1.1.3 declares Signal.CurrentAspect as the IAspect interface.
     public interface IAspect { bool DisallowPassing { get; } }
+    public enum SignalType { NotSet, Mainline, Entry, Exit, ExitPax, ExitMainline, Spacing, Shunting, Distant, Repeater, Other }
     public class Head : IAspect
     {
+        public SignalType Type = SignalType.Mainline;
+        public string Name { get; set; } = "0";
         public bool Exists { get; set; } = true;
         public SignalPlacementInfo? PlacementInfo => Track == null ? (SignalPlacementInfo?)null :
             new SignalPlacementInfo { Track = Track, Direction = Forward ? TrackDirection.In : TrackDirection.Out, Span = Span };

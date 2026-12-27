@@ -135,8 +135,9 @@ namespace DadsRouteManager
             }
             else if (!line.gameObject.activeInHierarchy) return false;
             // Only the travelled end changes. The renderer ignores the vertices beyond its count.
-            int last = Math.Max(1, (int)Math.Ceiling(route.MetresToEntry / Spacing));
-            double before = (last - 1) * Spacing, step = Math.Min(route.Length, last * Spacing) - before;
+            // A train to couple to can be very near, or be pushed along a little.
+            int last = Math.Min(vertices.Length - 1, Math.Max(1, (int)Math.Ceiling(route.MetresToEntry / Spacing)));
+            double before = (last - 1) * Spacing, step = Math.Max(0.1, Math.Min(route.Length, last * Spacing) - before);
             line.positionCount = last + 1;
             line.SetPositions(vertices);
             line.SetPosition(last, Vector3.Lerp(vertices[last - 1], vertices[last], (float)((route.MetresToEntry - before) / step)));
@@ -155,7 +156,7 @@ namespace DadsRouteManager
         private void Plot(MapMarkersController map, Route route)
         {
             var project = (Func<Vector3, bool, Vector3>)Delegate.CreateDelegate(typeof(Func<Vector3, bool, Vector3>), map, "GetMapPosition");
-            vertices = new Vector3[(int)Math.Ceiling(route.Length / Spacing) + 1];
+            vertices = new Vector3[Math.Max(1, (int)Math.Ceiling(route.Length / Spacing)) + 1];
             int section = 0;
             for (int i = vertices.Length - 1; i >= 0; i--)
             {

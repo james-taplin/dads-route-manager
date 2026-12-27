@@ -69,8 +69,9 @@ namespace DadsRouteManager
             {
                 ("Route from job", Jobs),
                 ("Route to track", Stations),
+                ("Collect train", Standing),
                 ("Last status", () => Message(Main.Status)),
-                (RangeLabel(), () => { Main.CycleRange(); return Menu(3); })
+                (RangeLabel(), () => { Main.CycleRange(); return Menu(4); })
             };
             return Select(Title, choices, choice => choice.label, choice => choice.open(), Home, index);
         }
@@ -92,10 +93,33 @@ namespace DadsRouteManager
 
         private static Radio Jobs()
         {
-            var legs = JobLeg.Choices().OrderBy(x => x.Job.ID).ThenBy(x => x.Id).ToArray();
-            if (legs.Length == 0) return Message("No active job tracks");
-            return Select("Select job", legs, leg => leg.Job.ID + "\n" + leg.Id,
-                leg => Heading(leg.Id, leg, Jobs), Menu);
+            var legs = JobLeg.Choices().Select(leg => (job: leg.Job.ID, last: true, label: leg.Id,
+                open: (Func<Radio>)(() => Heading(leg.Id, leg, Jobs))));
+            // Vehicles to fetch come before the track to take them to.
+            var waiting = JobLeg.ToCollect().Select(x => (x.job, x.train, x.haul, place: Waiting.Place(x.train)?.id ?? "open line"))
+                .Select(x => (job: x.job.ID, last: false, label: "Collect at " + x.place + "\n" + Vehicles(x.train),
+                    open: (Func<Radio>)(() => Collect(x.place, x.train, x.haul))));
+            var choices = legs.Concat(waiting).OrderBy(x => x.job).ThenBy(x => x.last).ThenBy(x => x.label).ToArray();
+            if (choices.Length == 0) return Message("No active job tracks");
+            return Select("Select job", choices, choice => choice.job + "\n" + choice.label, choice => choice.open(), Menu);
+        }
+
+        private static string Vehicles(Trainset train) => train.cars.Count == 1 ? "1 vehicle" : train.cars.Count + " vehicles";
+
+        private static Radio Standing()
+        {
+            var yards = Waiting.Trains().Select(train => (train, place: Waiting.Place(train))).Where(x => x.place != null)
+                .GroupBy(x => x.place.Value.yard, x => (x.train, x.place.Value.id)).OrderBy(group => group.Key).ToArray();
+            if (yards.Length == 0) return Message("No trains waiting");
+            return Select("Collect at", yards, yard => yard.Key, yard =>
+                Select("Train at " + yard.Key, yard.OrderBy(x => x.id).ToArray(), x => x.id + "\n" + Vehicles(x.train),
+                    x => Collect(x.id, x.train, null), Standing), Menu);
+        }
+
+        private static Radio Collect(string place, Trainset train, RailTrack haul)
+        {
+            if (!Main.Pending && Main.CurrentRoute == null) Main.StartCollect(place, train, haul);
+            return Monitor();
         }
 
         private static Radio Stations()
@@ -134,7 +158,26 @@ namespace DadsRouteManager
                 }, back);
         }
 
-        private static Radio Monitor() => new Radio(Main.JobId ?? Title, Main.RadioText, "Controls", Controls, live: true);
+        private static Radio Monitor() => Main.Offered ? Offer() : new Radio(Main.JobId ?? Title, Main.RadioText, "Controls", Controls, live: true);
+
+        // Asks which route to take, or whether to take one with a reversal.
+        private static Radio Offer()
+        {
+            var offers = Main.Offers;
+            var choices = offers.Select(offer => (label: Main.Describe(offer), offer))
+                .Append((label: "Cancel route", offer: null)).ToArray();
+            return Select(Main.Destination, choices, choice => choice.label, choice =>
+            {
+                if (offers != Main.Offers) return Monitor();
+                if (choice.offer != null)
+                {
+                    Main.Accept(choice.offer);
+                    return Monitor();
+                }
+                Main.Cancel();
+                return Home();
+            }, Home);
+        }
 
         private static Radio Controls() => Controls(0);
 
@@ -151,7 +194,7 @@ namespace DadsRouteManager
                     if (wasArmed == Main.IsArmed) Main.ToggleSwitching();
                     return Monitor();
                 }),
-                ("Clear route", () => { Main.Clear("Route cleared"); return Home(); }),
+                ("Clear route", () => { Main.Cancel(); return Home(); }),
                 (Guide.Map.Enabled ? "Hide map route" : "Show map route", () => { Guide.Map.Toggle(); return Monitor(); }),
                 (Guide.Rail.Enabled ? "Hide route line" : "Show route line", () => { Guide.Rail.Toggle(); return Monitor(); }),
                 (RangeLabel(), () => { Main.CycleRange(); return Controls(4); }),
@@ -181,6 +224,7 @@ namespace DadsRouteManager
             if (mod == null || !mod.Active || !Main.WorldReady)
                 return state.behaviour == ButtonBehaviourType.Regular ? this : Home();
             if (!live) return this;
+            if (Main.Offered) return Monitor();
             if (!Main.Pending && Main.Destination == null) return Message(Main.Status);
             return state.lcdContent != Main.RadioText || state.lcdTitle != (Main.JobId ?? Title) ? Monitor() : this;
         }

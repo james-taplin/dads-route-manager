@@ -21,6 +21,7 @@ namespace DV.Logic.Job
         public string yardId => FullID.Split('-')[0];
         public bool IsGeneric() => false;
     }
+    public class Car { }
     public enum TaskState { Done, InProgress, Failed }
     public enum TaskType { Transport, Warehouse, Sequential, Parallel }
     public class Task
@@ -29,6 +30,7 @@ namespace DV.Logic.Job
         public TaskType type;
         public List<Task> nestedTasks;
         public Track destinationTrack;
+        public List<Car> cars;
         public static int Reads;
         public Task GetTaskData()
         {
@@ -42,6 +44,11 @@ namespace DV.Logic.Job
         public JobState State;
         public List<Task> tasks = new List<Task>();
     }
+}
+public class TrainCarRegistry
+{
+    public static TrainCarRegistry Instance = new TrainCarRegistry();
+    public Dictionary<Car, TrainCar> logicCarToTrainCar = new Dictionary<Car, TrainCar>();
 }
 public class JobsManager
 {

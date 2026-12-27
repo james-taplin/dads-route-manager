@@ -10,6 +10,8 @@ namespace DadsRouteManager
     {
         internal double At;
         internal object[] Heads;
+        internal object Controller;
+        internal bool Within; // stands inside the block of the main signal before it
     }
 
     // What the optional traffic and signalling mods say about the route. Only instances they
@@ -28,6 +30,7 @@ namespace DadsRouteManager
         private readonly Func<Junction, string, bool> ctcLocked;
         private Func<RailTrack, bool> signalReserved;
         private Func<object, bool> stops;
+        private Func<object, string> name;
 
         internal Protection(Section[] route)
         {
@@ -83,17 +86,25 @@ namespace DadsRouteManager
             return manager == null || !manager.IsSwitchingAllowed(points) ? "Switching restricted" : null;
         }
 
-        // Whether a signal from this far along the section shows a stop.
-        internal bool Stops(List<Mast> masts, double from)
+        // Whether a signal from this far along the section shows a stop, and which. A main one comes first.
+        internal bool Stops(List<Mast> masts, double from, out Mast red)
         {
+            red = default;
             foreach (var mast in masts)
             {
-                if (mast.At < from) continue;
+                if (mast.At < from || red.Controller != null && mast.Within) continue;
                 foreach (var head in mast.Heads)
-                    if (stops(head)) return true;
+                {
+                    if (!stops(head)) continue;
+                    red = mast;
+                    if (!mast.Within) return true;
+                    break;
+                }
             }
-            return false;
+            return red.Controller != null;
         }
+
+        internal string Name(object controller) => name(controller);
 
         private Assembly Active(string id)
         {
@@ -183,6 +194,9 @@ namespace DadsRouteManager
             var exists = Getter<TController, bool>("Exists");
             var placement = Getter<TController, TPlacement?>("PlacementInfo");
             var heads = Getter<TController, THead[]>("Signals");
+            var named = Getter<TController, string>("Name");
+            name = controller => named((TController)controller);
+            var kind = Field(typeof(TController), "Type");
             FieldInfo on = Field(typeof(TPlacement), "Track"), direction = Field(typeof(TPlacement), "Direction"), span = Field(typeof(TPlacement), "Span");
             var index = new Dictionary<Step, int>(route.Length);
             for (int i = 0; i < route.Length; i++) index[new Step(route[i].Track, route[i].Forward)] = i;
@@ -204,7 +218,13 @@ namespace DadsRouteManager
                 ref var section = ref route[forward ? there : returning];
                 double at = (double)span.GetValue(placed);
                 if (section.Masts == null) section.Masts = new List<Mast>();
-                section.Masts.Add(new Mast { At = forward ? at : section.Length - at, Heads = heads(controller) });
+                // The block of a main signal runs on past these, so its points can lie beyond them.
+                string type = kind.GetValue(controller).ToString();
+                section.Masts.Add(new Mast
+                {
+                    At = forward ? at : section.Length - at, Heads = heads(controller),
+                    Controller = controller, Within = type == "Spacing" || type == "Shunting"
+                });
             }
         }
     }

@@ -2,7 +2,7 @@ NAME
 Yet Another Route Setter
 
 VERSION
-0.5.0
+0.8.1
 
 SHORT DESCRIPTION
 Pick a job or track on the Comms Radio and the points are set ahead of you as you drive. Simple, lightweight, and you still drive the train.
@@ -15,7 +15,7 @@ Unity Mod Manager: https://www.nexusmods.com/site/mods/21
 CommsRadioAPI 1.0.3 (off-site): https://github.com/fauxnik/dv-comms-radio-api/releases/tag/v1.0.3
 
 MAIN FILE
-YetAnotherRouteSetter-0.5.0.zip
+YetAnotherRouteSetter-0.8.1.zip
 
 FULL DESCRIPTION (BBCode, paste everything below this line)
 ------------------------------------------------------------
@@ -28,6 +28,9 @@ If you miss the old route setting mods, this is a small, simple one for the Comm
 [size=4][b]What it does[/b][/size]
 [list]
 [*]Routes from your active jobs, including Passenger Jobs and Circle Hauls, or to any station track.
+[*]When there is no direct route, offers one that reverses.
+[*]Collect train: plans the moves to couple to a standing train, and which way you will leave.
+[*]Offers Fastest or Easiest when a route with gentler climbs is available, and keeps right on double track.
 [*]Draws your route on the world map, with an optional line along the rails.
 [*]Shows the distance to your track and to the next points on the radio.
 [*]Changes points progressively, up to a distance you choose: 500 m to 5 km, or Max.
@@ -36,7 +39,7 @@ If you miss the old route setting mods, this is a small, simple one for the Comm
 [/list]
 
 [size=4][b]Light on your PC[/b][/size]
-In a one-hour session on my PC, set to Max, it averaged about 0.02 ms of a 33 ms frame. That is 0.07%. I have not measured slower PCs, so tell me how you get on.
+In a one-hour session with 0.5.0 on my PC, set to Max, it averaged about 0.02 ms of a 33 ms frame. That is 0.07%. I have not measured slower PCs, so tell me how you get on.
 
 [size=4][b]Install[/b][/size]
 [list=1]
@@ -55,8 +58,9 @@ In a one-hour session on my PC, set to Max, it averaged about 0.02 ms of a 33 ms
 
 [size=4][b]Good to know[/b][/size]
 [list]
-[*]It is built for a locomotive leading its train. When pushing, your own wagons can hold the route.
-[*]Turntables and changes of direction are up to you.
+[*]Turntables are up to you.
+[*]Collect train and routes with reversals have only been tested offline, so take those slowly.
+[*]AI Traffic does not know your route, so it can take the track ahead of you.
 [*]Points closer than 35 m are left alone while you are moving.
 [*]Multiplayer and DV Live CTC support have only been checked offline, not in play.
 [*]Works with Double Track.
@@ -68,4 +72,4 @@ Most of the code and documentation was written with AI coding tools, including C
 
 Found a problem? Post here or [url=https://github.com/james-taplin/dads-route-manager/issues]open an issue[/url], and attach your Player.log.
 
-Merry Christmas, and safe driving.
+Safe driving.

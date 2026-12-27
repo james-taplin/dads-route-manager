@@ -1,3 +1,157 @@
+# Yet Another Route Setter 0.8.1 (released)
+
+Same local branch, `reversing-routes`, 26 December 2026. James reported that trailing points are sometimes left unset at a red signal, and approved both changes below. Installed on 26 December 2026 at James's request (DLL and Info.json only, hashes match the build, DLL SHA-256 starts `2383CE5E724E`, settings kept). The DLL was built from the source of `bacb73e` just before that commit, so its version text names the parent, `c685390`. 0.8.0 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.8.0-backup`. 
+
+On 27 December 2026 James reported no bugs and good performance in the last run, and asked for `main` to be pushed and a GitHub release. The two 0.8.1 logs show no route setter errors, with DV Signals, AI Traffic and Double Track, and trailing points set past red signals. They contain no reversal and no Collect train, so the release says those are only tested offline. `dist/YetAnotherRouteSetter-0.8.1.zip` holds the exact installed DLL and Info.json. Zip SHA-256: `a9ee34264270bfcdb7f7bdb3021bd09258488d824eaa89133b7381f2d727a9de`. Tag `YetAnotherRouteSetter-v0.8.1`. Not uploaded to Nexus.
+
+`main` has 0.6.0 to 0.8.1 as one commit. The checkpoints named below are only on James's PC, on `reversing-routes`, because they contain `tests/map/railmap.py`, a local test tool that James has not yet decided to make public. Do not push `reversing-routes` until he has.
+
+## What changed
+
+- `Route.LookAhead` looks past one red signal and stops at a second. DV Signals 1.1.3 puts spacing signals inside a main signal's block, and both are red while trailing points further along that block are set the wrong way. The spacing signal counted as the second red, so those points were never set. Now only a second red main signal ends the look ahead. "Main" follows DV Signals' own rule for where a block ends (`TrackWalker.HasMainSignal`): anything but Spacing and Shunting. `Protection` reads the controller's `Type` for this.
+- Occupied tracks, reservations, locks and restrictions are still checked on every track and set of points on the way.
+- The log names the points and the red signals, with their distances. "DV Signals stop" used to cover three cases, which now read differently: a second red signal ahead ("points beyond it wait"), "too close to change points", and "no points left to set in range". The radio and HUD text is unchanged. A new red signal or set of points behind the same hold is logged as a new line.
+
+## Evidence
+
+- The fault was reproduced offline with 0.8.0's `Route` code: main signal, spacing signal, then trailing points set against the route. It was not proven to have happened in the game. In the last session (0.8.0, 26 December) the two places where James reserved a signal by hand were an AI Traffic reservation, and a job route that had already reached its 2.2 km track and was waiting for the next task. Neither is changed here.
+- 272 offline checks passed, 23 of them new. The Release build against the installed game had no warnings.
+- Without spacing signals, 18,576 random direct runs are identical to 0.8.0. With half the signals made spacing signals, 30 differ, each starting where 0.8.0 reported "DV Signals stop".
+- Checking a route past red signals still allocates nothing.
+- That was written before release. See above for what has now run in the game.
+
+## To check in game
+
+- Leaving a long station track with a spacing signal before trailing points: the points are set and both signals clear.
+- `Player.log` lines such as "Aligned points at 700 m (points S-7-GF at 700 m, signal GF 21 red at 250 m)". The names should match the signs in the game.
+
+## Known limits
+
+- AI Traffic does not know the route, so it can still reserve track ahead and leave you at a red. Preventing that would need the mod to reserve DV Signals blocks itself.
+- A job track counts as reached when the leading wheels enter it, so points beyond it wait for the next task.
+
+# Yet Another Route Setter 0.8.0 (replaced by 0.8.1)
+
+Same local branch, `reversing-routes`, 25 December 2026. Second of the two steps James asked for: coupling to a standing train, with as many reversals as it takes. Installed on 25 December 2026 at James's request (DLL and Info.json only, hashes match the build of `4ddc33d`, DLL SHA-256 starts `EB9927A08755`, settings kept). 0.6.0 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.6.0-backup`. Committed locally only. Not pushed, packaged or published.
+
+## How it works
+
+- `Shunting.cs` replaces `Turnback.cs`. It searches over track, direction and which end of the locomotive leads, so a route can reverse any number of times. A reversal costs a minute plus the time to clear the points and come back. It avoids parked vehicles, including those on any leg of points it has to come back through. It is used only when there is no direct route, or to collect a train.
+- `Waiting.cs` is one end of a standing train: its last wheels, its coupler, and the compass direction of the way out. The last move ends where the couplers meet and follows the train if it is nudged.
+- `Route.Collect` plans to both ends. With the locomotive in front once the train leaves is preferred. The other way round is offered only if it saves a stop. For a job, ends that cannot lead to the wagons' destination are left out when the other one can.
+- `Route.Reversed()` starts the next move, as before, now for each of them.
+- Coupling ends the route with "Coupled to the train". Taking on or leaving wagons on the way plans it again and asks again.
+- The radio menu has **Collect train**. **Route from job** lists "Collect at" entries before a job's destination.
+
+## Changed on purpose
+
+Up to 0.7.0 any other vehicle on the current track held the route, even one behind the train. That would stop every run-round, so a vehicle that stands behind no longer holds. A moving one still does. This applies to ordinary routes too.
+
+## Evidence
+
+- 249 offline checks passed, 238 of them without the track map from the game. The Release build against the installed game had no warnings.
+- James's Goods Factory example is one of the checks. A locomotive on C-01-SP facing south-west and 12 wagons on D-05-I give the route James drew, three reversals by way of B and an empty D track, leaving south-west with the locomotive in front. The check places the locomotive at each stop in turn.
+- `Compare collect` drove every offer to a random standing train, with another train parked nearby. On the real networks with and without Double Track all 16,114 drives ended within 1 m of the right coupler, facing the right way, with up to seven stops. No points changed under a train and no train was run into. 716 starts had no clear way. 3,638 offers starting within 12 m of points were skipped.
+- On random layouts 6,365 ended the same way and 140 were held by their own tail on a tight loop.
+- That test found one fault, fixed: a parked vehicle on the starting leg could block the way back through the points.
+- 1,697 ordinary reversing trips on random layouts: 1,635 arrived, 355 of those after several reversals. 33 were held by traffic and 29 by their own tail.
+- 1,485 ordinary trips on the real networks: 1,461 arrived, 24 were held by a parked vehicle.
+- 559 of 18,576 random direct runs differ from 0.7.0. With the old rule for vehicles behind put back, all are identical.
+- On the game's Mono runtime, with engine calls stubbed, a direct plan still takes about 0.4 ms. The slowest plan in 60 random collects took 29 ms, once, when it is asked for.
+- None of this has run in the game.
+
+## To check in game
+
+- Everything listed for 0.7.0 and 0.6.0 below.
+- The Goods Factory move, and a plain run-round.
+- The distance to the train reaches zero as the couplers meet. It relies on the game's coupler positions.
+- The offers and "Collect at" entries fit the radio display. They use three lines.
+- With DV Signals, what the signals show in front of an occupied track, and that the points are set up to the next one.
+- Compass directions agree with the station maps. North is taken as the world's +z.
+
+## Known limits
+
+- Collecting always plans for time. There is no Easiest choice for it.
+- The planner does not know signals, and nothing is reserved.
+- Trains on the open line, away from named tracks, are listed only when a job needs them.
+- A train split over several tracks of a yard has to be collected piece by piece.
+- `railmap.py` is kept out of `main`. See 0.8.1.
+
+# Yet Another Route Setter 0.7.0 (included in 0.8.0)
+
+Same local branch, `reversing-routes`, 25 December 2026. First of two steps James asked for: right-hand running on double track, a choice of Fastest and Easiest, and proper route logging. Committed locally as `241b153`. Never installed on its own.
+
+## How it works
+
+- `Survey.cs` reads every track once per loaded world, on the first plan, from the game's own `GetKinkedPointSet()` points. For each track it keeps the time at the speed its curves allow (the radius table in the game's `SignPlacer`), the effort of its climbs each way, the steepest climb each way, and which direction is on the right of a double line.
+- A double line is another track 3 to 8 m to one side, level and parallel, for more than half the length. Tracks named `[Y]` (yards) and tracks under 80 m are left out. Nothing depends on Double Track's names.
+- Running on the left costs five times as much. It is not banned, so a destination on the left line is still reached, crossing over as late as possible.
+- `Planner.cs` and `Turnback.cs` (now `Shunting.cs`) add up `Line.Cost` instead of length. Fastest is time. Easiest adds effort: a 1.5% climb doubles the cost of a track, 3% makes it 17 times as much.
+- `Main.cs` plans both. It asks only if Easiest lowers the steepest climb by at least 0.25%, or if there is a reversal. Otherwise Fastest starts at once. The answer is kept until the route is cleared, so later stops of a job do not ask again.
+- `Main.Record` logs each set of points changed and each change of hold once. The end of a job is no longer logged as a warning. Unexpected errors are logged with their stack trace.
+
+## Evidence
+
+- 200 offline checks passed, 5 of them on the real network. The Release build had no warnings.
+- `tests/map/railmap.py` rebuilds the track map from the installed game files and Double Track's `target.csv`. Its counts match James's game log: 2,477 tracks and 677 sets of points. 420 of 423 wagon positions from his saves lie within 0.3 m of a rebuilt track, and all lie within 1 m.
+- On that map, 3,000 random station-to-station routes ran 0.10 km on the left on average, against 2.30 km for the shortest route as planned by 0.6.0. They were 2% longer.
+- Easiest was worth offering on 18% of 2,000 random routes, on average for 3.6 km and 2.8 minutes more.
+- `Compare map` drove 1,813 routes on the real networks with and without Double Track, 10 of them with a reversal. 1,785 arrived and 28 were correctly held by a parked vehicle. Routes starting within 40 m of points were skipped.
+- Against 0.6.0 on layouts without geometry, 67 of 18,576 runs differ. All 67 chose between routes of equal length. 1,482 reversing trips gave the same totals.
+- On the game's Mono runtime, with engine calls stubbed, the survey takes about 14 ms once per world and a plan about 0.4 ms (1.6 ms in 0.6.0, on 2,500 random tracks).
+- None of this has run in the game.
+
+## To check in game
+
+- Everything listed for 0.6.0 below.
+- The offer fits the radio display: three lines, such as "Easiest, 11 min", "7.0 km", "Climb 1.0%".
+- Routes keep right on Double Track's lines, and the climb figures match the gradient signs.
+- `Player.log` reads well after a session.
+
+## Known limits
+
+- Times are at the curve speed limits, without braking, stops or the train's power, so they are only good for comparing routes.
+- The parts of a double line that run alongside for less than half of a track's length have no right-hand side. The longest are `DT-CWNB` and `DT-CWSAA`, with 375 m and 315 m alongside.
+- `railmap.py` is kept out of `main`. See 0.8.1.
+- A destination track that is occupied holds. Use **Collect train** to couple to what stands there.
+
+# Yet Another Route Setter 0.6.0 (replaced by 0.8.0)
+
+Local branch `reversing-routes`, started 25 December 2026 at James's request. Adds routes with one reversal and lets wagons or a tender lead. Installed on 25 December 2026 for James to test (DLL and Info.json only, hashes match the build, DLL SHA-256 starts `206BE562A544`). 0.5.0 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.5.0-backup`. Not pushed, packaged or published. `main` holds the published 0.5.0.
+
+## How it works
+
+- `Turnback.cs` finds the first move: through points from one leg, on far enough for the whole train, then back to another leg. It is only used when neither end of the train has a direct route. Room for the train plus 15 m, and 10 m more before buffers or another train, has to be free when the route is planned.
+- `Route.cs` runs each move as an ordinary route. The first ends at a stop, not on a destination track. Once the last wheels are 12 m past the points and the train stands, `Reversed()` starts the second move through the same points. All the usual holds apply to both.
+- `Route.Position` gives the end of the train that leads in the chosen direction, from the game's couplers and `Trainset`. For a locomotive in front this is what 0.5.0 used.
+- `Main.cs` offers the route and waits for the driver to accept it. Coupling or uncoupling before the reversal plans it again and asks again.
+- `RemainingMetres` and the HUD text give the distance to the stop during the first move.
+
+## Evidence
+
+- 165 offline checks passed, including all 106 from 0.5.0. The Release build had no warnings.
+- `tests/compare` runs the same random layouts, traffic, locks, reservations and signals against two versions. 27,891 direct routes with the locomotive in front gave identical results to 0.5.0, about 264,000 checks and headings.
+- The same tool drove 19,455 reversing routes on random layouts. No points changed under the train. 16,576 arrived, 2,494 were held by parked vehicles and 385 were held by their own tail on a tight loop. Routes starting within 40 m of points were skipped.
+- That test found four faults, all fixed: two on balloon loops, one with disused track, and one where the second move chose different points.
+- All of this uses the test fixture, not the game's own code or runtime.
+- 0.6.0 was loaded in the game on 25 December 2026, from 13:30 to 20:33. `Player.log` has no errors from it, one "Off route" stop and the normal end of a job. 0.6.0 did not log routes, so this does not show whether pushing or a reversal was tried.
+
+## To check in game
+
+- Direct routes behave as in 0.5.0.
+- A locomotive alone, then pulling wagons, then pushing them. Also a tender locomotive running backwards.
+- The offer, "Train clear. Stop to reverse" and the lines on the radio fit the display.
+- The stop distance suits a long train, and the points change once it stands.
+- AI Traffic taking the track between the two moves.
+- Coupling and uncoupling during a route.
+- The rail and map lines end at the stop, then show the second move.
+
+## Known limits
+
+- One reversal only, until 0.8.0.
+- The offer does not consider signals. DV Signals can show red for the second move.
+- Nothing is reserved, so other traffic can take the track beyond the points after planning.
+
 # Yet Another Route Setter 0.5.0
 
 Refactor and performance pass on the local branch `performance-refactor`, asked for by James so that slow PCs can use 5 km or Max. Adds a 5 km managed distance. The default stays at 1.5 km. Installed on 22 December 2026 (DLL and Info.json only, hashes match the build). James drove a full session at Max the same evening and found it much better than before; see "In-game measurements". 0.4.4 and its settings are backed up in `Derail Valley\.codex-mod-staging\YetAnotherRouteSetter-0.4.4-backup`. 

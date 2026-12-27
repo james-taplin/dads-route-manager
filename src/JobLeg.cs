@@ -6,6 +6,12 @@ using DV.ThingTypes;
 
 namespace DadsRouteManager
 {
+    // The normal end of a job, not a fault.
+    internal sealed class JobDoneException : InvalidOperationException
+    {
+        internal JobDoneException(string message) : base(message) { }
+    }
+
     // A task of an active job that the train can be routed to now.
     internal sealed class JobLeg
     {
@@ -23,6 +29,26 @@ namespace DadsRouteManager
 
         internal static IEnumerable<JobLeg> Choices() => JobsManager.Instance.currentJobs
             .Where(job => job.State == JobState.InProgress).SelectMany(Current);
+
+        // Standing trains with vehicles of an active job that are not at their destination yet.
+        internal static IEnumerable<(Job job, Trainset train, RailTrack haul)> ToCollect()
+        {
+            var standing = new HashSet<Trainset>(Waiting.Trains());
+            var vehicles = TrainCarRegistry.Instance.logicCarToTrainCar;
+            foreach (var job in JobsManager.Instance.currentJobs)
+            {
+                if (job.State != JobState.InProgress) continue;
+                var seen = new HashSet<Trainset>();
+                foreach (var leg in job.tasks.SelectMany(task => Visit(job, new Task[0], task)))
+                {
+                    var haul = leg.Track.RailTrack();
+                    foreach (var car in leg.chain.Last().GetTaskData().cars ?? new List<Car>())
+                        if (vehicles.TryGetValue(car, out var vehicle) && standing.Contains(vehicle.trainset) &&
+                            vehicle.RearBogie.track != haul && vehicle.FrontBogie.track != haul && seen.Add(vehicle.trainset))
+                            yield return (job, vehicle.trainset, haul);
+                }
+            }
+        }
 
         private static IEnumerable<JobLeg> Current(Job job)
         {
@@ -54,13 +80,13 @@ namespace DadsRouteManager
         internal JobLeg Resolve(bool selecting)
         {
             if (Job.State != JobState.InProgress || !JobsManager.Instance.currentJobs.Contains(Job))
-                throw new InvalidOperationException("Job no longer active");
+                throw new JobDoneException("Job no longer active");
             // DV copies the task tree to read it, so only do that once something has finished.
             if (!selecting && Array.TrueForAll(chain, task => task.state == TaskState.InProgress)) return this;
             var choices = Current(Job).ToList();
             if (choices.Any(choice => choice.chain.Last() == chain.Last() && choice.Track == Track)) return this;
             if (selecting) throw new InvalidOperationException("Job changed. Reselect");
-            if (choices.Count == 0) throw new InvalidOperationException("No remaining job stop");
+            if (choices.Count == 0) throw new JobDoneException("No remaining job stop");
             if (choices.Count != 1) throw new InvalidOperationException("Select next job track");
             return choices[0];
         }

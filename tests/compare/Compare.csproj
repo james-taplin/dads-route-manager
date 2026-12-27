@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pass -p:Source= to build the same random runs against another version's src folder. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType>
+    <Optimize>true</Optimize>
+    <Source Condition="'$(Source)' == ''">../../src</Source>
+    <DefineConstants Condition="Exists('$(Source)/Turnback.cs') Or Exists('$(Source)/Shunting.cs')">$(DefineConstants);REVERSAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Source)/*.cs" Exclude="$(Source)/Guides.cs;$(Source)/Preferences.cs" />
+    <Compile Include="../Fixture.cs;../JobFixture.cs;../GuideFixture.cs;../MapFixture.cs" />
+  </ItemGroup>
+</Project>

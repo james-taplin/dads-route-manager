@@ -20,11 +20,11 @@ namespace DadsRouteManager
         public override int GetHashCode() => Track.GetHashCode() * 2 + (Forward ? 1 : 0);
     }
 
-    // Finds the shortest route by track length over the game's own connections. A track reached
-    // from its other end is a separate step, because different exits are legal.
+    // Finds the fastest or easiest route over the game's own connections. A track reached from its
+    // other end is a separate step, because different exits are legal.
     internal static class Planner
     {
-        internal static List<Step> Find(Step start, RailTrack goal)
+        internal static List<Step> Find(Step start, RailTrack goal, Choice choice = Choice.Fastest)
         {
             var steps = new List<Step> { start };
             var costs = new List<double> { 0 };
@@ -34,7 +34,7 @@ namespace DadsRouteManager
             while (queue.Count > 0)
             {
                 var (cost, current) = Pop(queue);
-                if (cost > costs[current]) continue; // a shorter way was found since
+                if (cost > costs[current]) continue; // a better way was found since
                 var track = steps[current].Track;
                 bool forward = steps[current].Forward;
                 if (track == goal)
@@ -54,7 +54,8 @@ namespace DadsRouteManager
                 {
                     if (branch == null || branch.track == null) return;
                     var next = new Step(branch.track, branch.first);
-                    double total = cost + Length(next.Track);
+                    var line = Survey.Of(next.Track);
+                    double total = cost + line.Cost(next.Forward, choice);
                     if (known.TryGetValue(next, out int index))
                     {
                         if (costs[index] <= total) return;
@@ -63,7 +64,7 @@ namespace DadsRouteManager
                     }
                     else
                     {
-                        if (!Usable(next.Track)) return;
+                        if (!line.Usable) return;
                         known[next] = index = steps.Count;
                         steps.Add(next);
                         costs.Add(total);
@@ -87,21 +88,13 @@ namespace DadsRouteManager
             return -1;
         }
 
-        // Turntables move, and Double Track leaves disused and derailing tracks connected.
-        private static bool Usable(RailTrack track)
-        {
-            double length = Length(track);
-            if (!(length > 0) || double.IsInfinity(length) || track.GetComponent<TurntableRailTrack>() != null) return false;
-            // Exact spelling: ignoring case is about 50 times slower on the game's runtime.
-            string name = track.name;
-            return !name.Contains("Abandoned") && !name.Contains("Derail-");
-        }
+        internal static bool Usable(RailTrack track) => Survey.Of(track).Usable;
 
         // A binary heap. SortedSet allocates an object per entry and is several times slower on Mono.
         private static bool Before((double cost, int step) a, (double cost, int step) b) =>
             a.cost < b.cost || a.cost == b.cost && a.step < b.step;
 
-        private static void Push(List<(double cost, int step)> heap, (double cost, int step) item)
+        internal static void Push(List<(double cost, int step)> heap, (double cost, int step) item)
         {
             int i = heap.Count;
             heap.Add(item);
@@ -109,7 +102,7 @@ namespace DadsRouteManager
             heap[i] = item;
         }
 
-        private static (double cost, int step) Pop(List<(double cost, int step)> heap)
+        internal static (double cost, int step) Pop(List<(double cost, int step)> heap)
         {
             var top = heap[0];
             int count = heap.Count - 1;
